@@ -986,7 +986,7 @@ private fun PagesTab(
                                 )
                                 Text(
                                     text = buildString {
-                                        append(": ${pageInfo.bookmark}")
+                                        append(pageInfo.bookmark)
                                         if (pageInfo.doublePage == true) append(" · $doublePageLabel")
                                     },
                                     style = MaterialTheme.typography.labelSmall,
@@ -1437,7 +1437,7 @@ private fun PageImagePreviewDialog(
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Text(
-                                        text = ": $bookmarkName",
+                                        text = bookmarkName,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
