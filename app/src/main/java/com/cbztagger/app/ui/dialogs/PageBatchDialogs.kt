@@ -1,5 +1,7 @@
 package com.cbztagger.app.ui.dialogs
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -45,12 +47,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.cbztagger.app.R
 import com.cbztagger.app.core.BookmarkRowDraft
 import com.cbztagger.app.core.PageBatchHelper
@@ -131,9 +132,9 @@ fun PageRangeSelectDialog(
 }
 
 /**
- * Bulk bookmark editor dialog using a stable `LazyColumn` + `SnapshotStateList` with
- * `decorFitsSystemWindows = false` and `safeDrawingPadding()` so the list and action bar
- * always stay cleanly visible above the soft keyboard in both portrait and landscape modes.
+ * Bulk bookmark editor modal overlay rendered directly inside the Activity window (instead of a
+ * floating Android Dialog window) so `safeDrawingPadding()` reliably receives real-time IME insets
+ * across all Android versions/OEMs and never gets covered by the soft keyboard.
  */
 @Composable
 fun BatchBookmarkDialog(
@@ -176,37 +177,34 @@ fun BatchBookmarkDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
+    BackHandler(onBack = onDismiss)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.5f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            )
+            .safeDrawingPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            tonalElevation = 6.dp,
+            shadowElevation = 8.dp,
             modifier = Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
+                .fillMaxWidth()
+                .widthIn(max = 560.dp)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = onDismiss,
-                )
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            contentAlignment = Alignment.Center,
+                    onClick = {},
+                ),
         ) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                tonalElevation = 6.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 560.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    ),
-            ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = stringResource(R.string.batch_bookmark_title, pageCount),
@@ -365,5 +363,4 @@ fun BatchBookmarkDialog(
                 }
             }
         }
-    }
 }

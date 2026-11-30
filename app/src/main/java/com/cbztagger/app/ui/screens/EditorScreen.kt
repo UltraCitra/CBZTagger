@@ -145,6 +145,7 @@ fun EditorScreen(
     val itemKey = editor.item.uri.toString()
     var tabIndex by rememberSaveable(itemKey) { mutableIntStateOf(0) }
     var pagesBatchMode by rememberSaveable(itemKey) { mutableStateOf(false) }
+    var showBatchBookmarkDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var previewPageIndex by rememberSaveable(itemKey) { mutableStateOf<Int?>(null) }
@@ -153,6 +154,7 @@ fun EditorScreen(
         pagesBatchMode = false
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -272,10 +274,31 @@ fun EditorScreen(
                     },
                     onSetSequentialPageRename = onSetSequentialPageRename,
                     onNotifyPagesAlreadySequential = onNotifyPagesAlreadySequential,
+                    onOpenBatchBookmark = { showBatchBookmarkDialog = true },
                     onPreviewClick = { index -> previewPageIndex = index },
                 )
             }
         }
+    }
+
+    if (showBatchBookmarkDialog && editor.pageNames.isNotEmpty()) {
+        val pageCount = editor.pageNames.size
+        val normalizedPages = remember(editor.draft.pages, pageCount) {
+            PageBatchHelper.ensurePagesSize(editor.draft.pages, pageCount)
+        }
+        BatchBookmarkDialog(
+            pageCount = pageCount,
+            pages = normalizedPages,
+            onSave = { entries ->
+                showBatchBookmarkDialog = false
+                onDraftChange { info ->
+                    val current = PageBatchHelper.ensurePagesSize(info.pages, pageCount)
+                    info.copy(pages = PageBatchHelper.applyBulkBookmarks(current, pageCount, entries))
+                }
+            },
+            onDismiss = { showBatchBookmarkDialog = false },
+        )
+    }
     }
 
     if (showDeleteConfirm) {
@@ -608,6 +631,7 @@ private fun PagesTab(
     onReplaceAllPages: (List<PageInfo>) -> Unit,
     onSetSequentialPageRename: (Boolean) -> Unit,
     onNotifyPagesAlreadySequential: () -> Unit,
+    onOpenBatchBookmark: () -> Unit,
     onPreviewClick: (Int) -> Unit,
 ) {
     if (pageNames.isEmpty()) {
@@ -629,7 +653,6 @@ private fun PagesTab(
     }
     var showRangeDialog by remember { mutableStateOf(false) }
     var showBatchTypeMenu by remember { mutableStateOf(false) }
-    var showBatchBookmarkDialog by remember { mutableStateOf(false) }
     var showSequentialRenameDialog by remember { mutableStateOf(false) }
     var bookmarkDialogPageIndex by remember { mutableStateOf<Int?>(null) }
 
@@ -748,7 +771,7 @@ private fun PagesTab(
                                 label = { Text(stringResource(R.string.pages_chip_fill_story, emptyTypeCount)) },
                             )
                             AssistChip(
-                                onClick = { showBatchBookmarkDialog = true },
+                                onClick = onOpenBatchBookmark,
                                 label = { Text(stringResource(R.string.pages_btn_bookmarks)) },
                             )
                             AssistChip(
@@ -1101,18 +1124,6 @@ private fun PagesTab(
                 showRangeDialog = false
             },
             onDismiss = { showRangeDialog = false },
-        )
-    }
-
-    if (showBatchBookmarkDialog) {
-        BatchBookmarkDialog(
-            pageCount = pageCount,
-            pages = normalizedPages,
-            onSave = { entries ->
-                showBatchBookmarkDialog = false
-                onReplaceAllPages(PageBatchHelper.applyBulkBookmarks(normalizedPages, pageCount, entries))
-            },
-            onDismiss = { showBatchBookmarkDialog = false },
         )
     }
 
