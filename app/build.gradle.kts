@@ -40,6 +40,9 @@ android {
 
     buildTypes {
         release {
+            vcsInfo {
+                include = false
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             if (keystorePropsFile.exists()) {
