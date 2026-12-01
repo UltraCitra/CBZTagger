@@ -167,7 +167,7 @@ class CbzArchiveTest {
     @Test
     fun compressionStoresWebpAndInefficientExtensionsWhileDeflatingJpgPngAndComicInfo() {
         val file = tempFolder.newFile("mixed_formats.cbz")
-        val payload = ByteArray(16_384) { (it % 7).toByte() }
+        val payload = ByteArray(2_048) { (it % 7).toByte() }
         val entries = listOf(
             "001.jpg",
             "002.JPEG",
@@ -179,9 +179,6 @@ class CbzArchiveTest {
             "008.heic",
             "009.jxl",
             "010.bmp",
-            "extra/archive.zip",
-            "extra/clip.mp4",
-            "extra/doc.pdf",
         )
 
         // Start with all entries DEFLATED to also verify recompressing converts inefficient ones back to STORED
@@ -213,9 +210,6 @@ class CbzArchiveTest {
             assertEquals(ZipEntry.STORED, zf.getEntry("007.avif").method)
             assertEquals(ZipEntry.STORED, zf.getEntry("008.heic").method)
             assertEquals(ZipEntry.STORED, zf.getEntry("009.jxl").method)
-            assertEquals(ZipEntry.STORED, zf.getEntry("extra/archive.zip").method)
-            assertEquals(ZipEntry.STORED, zf.getEntry("extra/clip.mp4").method)
-            assertEquals(ZipEntry.STORED, zf.getEntry("extra/doc.pdf").method)
 
             entries.forEach { name ->
                 assertArrayEquals("Mismatch for $name", payload, zf.getInputStream(zf.getEntry(name)).readBytes())
@@ -243,7 +237,7 @@ class CbzArchiveTest {
     @Test
     fun webpOnlyArchiveCompressesOnlyComicInfoXml() {
         val file = tempFolder.newFile("webp_only.cbz")
-        val payload = ByteArray(8_192) { (it % 5).toByte() }
+        val payload = ByteArray(1_024) { (it % 5).toByte() }
         ZipOutputStream(FileOutputStream(file)).use { zos ->
             listOf("000.webp", "001.webp").forEach { name ->
                 zos.putNextEntry(ZipEntry(name).apply {

@@ -31,26 +31,17 @@ data class CbzWriteResult(
  * -1: keep original entry compression method (STORED stays STORED, DEFLATED stays DEFLATED)
  *  0: ZIP_STORED (no compression, stores all entries uncompressed)
  * 1-9: ZIP_DEFLATED with Deflater level 1..9 for compressible entries (e.g. jpg, jpeg, png, bmp, ComicInfo.xml),
- *      while automatically storing Deflate-inefficient formats (e.g. webp, gif, avif, heic, jxl, archives, media) as ZIP_STORED.
+ *      while automatically storing Deflate-inefficient image formats (webp, gif, avif, heic, heif, jxl, jp2, j2k) as ZIP_STORED.
  */
 object CbzArchive {
     private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
 
     /**
-     * File extensions where ZIP Deflate compression is inefficient because the format is
-     * already strongly compressed / entropy-coded.
+     * CBZ image formats where ZIP Deflate compression is inefficient.
      * Note: jpg/jpeg/png and ComicInfo.xml are intentionally compressed when compressionLevel is 1..9.
      */
     private val INCOMPRESSIBLE_EXTENSIONS = setOf(
-        // Already-compressed / Deflate-inefficient image formats
-        "webp", "gif", "avif", "heic", "heif", "jxl", "jp2", "j2k", "jxr", "bpg", "apng",
-        // Archives & compressed streams
-        "zip", "cbz", "rar", "cbr", "7z", "cb7", "gz", "tgz", "bz2", "xz", "zst", "lz4", "lzma", "br",
-        // Video & audio
-        "mp4", "m4v", "mkv", "webm", "mov", "avi", "flv", "wmv",
-        "mp3", "aac", "m4a", "ogg", "opus", "flac", "wma",
-        // Compressed documents & fonts
-        "pdf", "epub", "woff", "woff2",
+        "webp", "gif", "avif", "heic", "heif", "jxl", "jp2", "j2k",
     )
 
     fun isImageEntry(name: String): Boolean {
