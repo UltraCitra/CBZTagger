@@ -208,7 +208,7 @@
     <string name="zip_mode_keep">Keep Original</string>
     <string name="zip_mode_compress">Compress</string>
     <string name="zip_keep_desc">Keeps existing image compression and only updates ComicInfo.xml quickly.</string>
-    <string name="zip_slider_desc">0 (Store) loads fastest with no compression; 1–9 (Deflate) reduces file size at higher levels with slower saves. (Recommended: 6)</string>
+    <string name="zip_slider_desc">0 (Store) loads fastest with no compression; 1–9 (Deflate) reduces file size at higher levels with slower saves. (Recommended: 6 · WebP, GIF, and other incompressible formats are automatically stored uncompressed)</string>
 
     <!-- SettingsScreen -->
     <string name="settings_title">Settings</string>

@@ -29,17 +29,60 @@ data class CbzWriteResult(
 /**
  * Pure JVM/Android CBZ (ZIP) reader & writer with configurable ZIP compression levels:
  * -1: keep original entry compression method (STORED stays STORED, DEFLATED stays DEFLATED)
- *  0: ZIP_STORED (no compression, recompresses all entries)
- * 1-9: ZIP_DEFLATED with Deflater level 1..9 (recompresses all entries)
+ *  0: ZIP_STORED (no compression, stores all entries uncompressed)
+ * 1-9: ZIP_DEFLATED with Deflater level 1..9 for compressible entries (e.g. jpg, jpeg, png, bmp, ComicInfo.xml),
+ *      while automatically storing Deflate-inefficient formats (e.g. webp, gif, avif, heic, jxl, archives, media) as ZIP_STORED.
  */
 object CbzArchive {
     private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
 
+    /**
+     * File extensions where ZIP Deflate compression is inefficient because the format is
+     * already strongly compressed / entropy-coded.
+     * Note: jpg/jpeg/png and ComicInfo.xml are intentionally compressed when compressionLevel is 1..9.
+     */
+    private val INCOMPRESSIBLE_EXTENSIONS = setOf(
+        // Already-compressed / Deflate-inefficient image formats
+        "webp", "gif", "avif", "heic", "heif", "jxl", "jp2", "j2k", "jxr", "bpg", "apng",
+        // Archives & compressed streams
+        "zip", "cbz", "rar", "cbr", "7z", "cb7", "gz", "tgz", "bz2", "xz", "zst", "lz4", "lzma", "br",
+        // Video & audio
+        "mp4", "m4v", "mkv", "webm", "mov", "avi", "flv", "wmv",
+        "mp3", "aac", "m4a", "ogg", "opus", "flac", "wma",
+        // Compressed documents & fonts
+        "pdf", "epub", "woff", "woff2",
+    )
+
     fun isImageEntry(name: String): Boolean {
         val fileName = name.substringAfterLast('/')
         if (fileName.isEmpty() || fileName.startsWith(".") || name.contains("__MACOSX/")) return false
-        val ext = fileName.substringAfterLast('.', "").lowercase()
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.US)
         return ext in IMAGE_EXTENSIONS
+    }
+
+    /**
+     * Returns true when [entryName] should be stored uncompressed (`ZipEntry.STORED`)
+     * even if ZIP compression (level 1..9) is requested.
+     */
+    fun shouldStoreUncompressed(entryName: String): Boolean {
+        val fileName = entryName.substringAfterLast('/')
+        if (fileName.equals(ComicInfoXml.FILENAME, ignoreCase = true)) return false
+        val dotIdx = fileName.lastIndexOf('.')
+        if (dotIdx <= 0 || dotIdx == fileName.lastIndex) return false
+        val ext = fileName.substring(dotIdx + 1).lowercase(Locale.US)
+        return ext in INCOMPRESSIBLE_EXTENSIONS
+    }
+
+    internal fun resolveTargetMethod(
+        entryName: String,
+        compressionLevel: Int,
+        originalMethod: Int,
+    ): Int = when {
+        compressionLevel == 0 -> ZipEntry.STORED
+        compressionLevel in 1..9 -> {
+            if (shouldStoreUncompressed(entryName)) ZipEntry.STORED else ZipEntry.DEFLATED
+        }
+        else -> originalMethod // -1: keep original method per entry
     }
 
     fun inspect(file: File): CbzSummary {
@@ -288,11 +331,11 @@ object CbzArchive {
                         }
 
                         val targetEntryName = entryRenames[entry.name] ?: entry.name
-                        val targetMethod = when {
-                            compressionLevel == 0 -> ZipEntry.STORED
-                            compressionLevel in 1..9 -> ZipEntry.DEFLATED
-                            else -> entry.method // -1: keep original method per entry
-                        }
+                        val targetMethod = resolveTargetMethod(
+                            entryName = targetEntryName,
+                            compressionLevel = compressionLevel,
+                            originalMethod = entry.method,
+                        )
 
                         if (targetMethod == ZipEntry.STORED) {
                             // Need exact uncompressed size and CRC32 for STORED entries
@@ -328,14 +371,18 @@ object CbzArchive {
                     }
 
                     // Write replacement/new entries (e.g. ComicInfo.xml)
-                    val xmlMethod = if (compressionLevel == 0) ZipEntry.STORED else ZipEntry.DEFLATED
                     for ((name, bytes) in replaceEntries) {
                         processed++
                         onProgress(processed, totalSteps)
+                        val entryMethod = resolveTargetMethod(
+                            entryName = name,
+                            compressionLevel = compressionLevel,
+                            originalMethod = ZipEntry.DEFLATED,
+                        )
                         val outEntry = ZipEntry(name).apply {
                             time = System.currentTimeMillis()
-                            method = xmlMethod
-                            if (xmlMethod == ZipEntry.STORED) {
+                            method = entryMethod
+                            if (entryMethod == ZipEntry.STORED) {
                                 size = bytes.size.toLong()
                                 compressedSize = bytes.size.toLong()
                                 crc = CRC32().apply { update(bytes) }.value

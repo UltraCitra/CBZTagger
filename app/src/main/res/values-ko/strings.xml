@@ -208,7 +208,7 @@
     <string name="zip_mode_keep">기존 유지</string>
     <string name="zip_mode_compress">압축</string>
     <string name="zip_keep_desc">기존 이미지의 압축 방식을 그대로 유지하고 ComicInfo.xml 태그만 빠르게 갱신합니다.</string>
-    <string name="zip_slider_desc">0은 무압축(Store)으로 로딩이 가장 빠르며, 1~9는 Deflate 압축으로 단계가 높을수록 압축률이 높아져 용량이 줄어드는 대신 저장 시간이 길어집니다. (기본 권장: 6)</string>
+    <string name="zip_slider_desc">0은 무압축(Store)으로 로딩이 가장 빠르며, 1~9는 Deflate 압축으로 단계가 높을수록 압축률이 높아지는 대신 저장 시간이 길어집니다. (기본 권장: 6 · WebP·GIF 등 압축 비효율 확장자는 자동 무압축)</string>
 
     <!-- SettingsScreen -->
     <string name="settings_title">설정</string>

@@ -163,4 +163,111 @@ class CbzArchiveTest {
             assertEquals(ZipEntry.STORED, zf.getEntry("000.jpg").method)
         }
     }
+
+    @Test
+    fun compressionStoresWebpAndInefficientExtensionsWhileDeflatingJpgPngAndComicInfo() {
+        val file = tempFolder.newFile("mixed_formats.cbz")
+        val payload = ByteArray(16_384) { (it % 7).toByte() }
+        val entries = listOf(
+            "001.jpg",
+            "002.JPEG",
+            "003.png",
+            "004.webp",
+            "005.WEBP",
+            "006.gif",
+            "007.avif",
+            "008.heic",
+            "009.jxl",
+            "010.bmp",
+            "extra/archive.zip",
+            "extra/clip.mp4",
+            "extra/doc.pdf",
+        )
+
+        // Start with all entries DEFLATED to also verify recompressing converts inefficient ones back to STORED
+        ZipOutputStream(FileOutputStream(file)).use { zos ->
+            entries.forEach { name ->
+                zos.putNextEntry(ZipEntry(name).apply { method = ZipEntry.DEFLATED })
+                zos.write(payload)
+                zos.closeEntry()
+            }
+        }
+
+        // 1. writeComicInfo with compression level 6
+        CbzArchive.writeComicInfo(
+            file = file,
+            comicInfo = ComicInfo(series = "Mixed", number = "1"),
+            compressionLevel = 6,
+        )
+
+        ZipFile(file).use { zf ->
+            assertEquals(ZipEntry.DEFLATED, zf.getEntry("001.jpg").method)
+            assertEquals(ZipEntry.DEFLATED, zf.getEntry("002.JPEG").method)
+            assertEquals(ZipEntry.DEFLATED, zf.getEntry("003.png").method)
+            assertEquals(ZipEntry.DEFLATED, zf.getEntry("010.bmp").method)
+            assertEquals(ZipEntry.DEFLATED, zf.getEntry(ComicInfoXml.FILENAME).method)
+
+            assertEquals(ZipEntry.STORED, zf.getEntry("004.webp").method)
+            assertEquals(ZipEntry.STORED, zf.getEntry("005.WEBP").method)
+            assertEquals(ZipEntry.STORED, zf.getEntry("006.gif").method)
+            assertEquals(ZipEntry.STORED, zf.getEntry("007.avif").method)
+            assertEquals(ZipEntry.STORED, zf.getEntry("008.heic").method)
+            assertEquals(ZipEntry.STORED, zf.getEntry("009.jxl").method)
+            assertEquals(ZipEntry.STORED, zf.getEntry("extra/archive.zip").method)
+            assertEquals(ZipEntry.STORED, zf.getEntry("extra/clip.mp4").method)
+            assertEquals(ZipEntry.STORED, zf.getEntry("extra/doc.pdf").method)
+
+            entries.forEach { name ->
+                assertArrayEquals("Mismatch for $name", payload, zf.getInputStream(zf.getEntry(name)).readBytes())
+            }
+        }
+
+        // 2. Level 0 stores everything including ComicInfo.xml, then recompressOnly(6) compresses only efficient entries + ComicInfo.xml
+        CbzArchive.recompressOnly(file, compressionLevel = 0)
+        ZipFile(file).use { zf ->
+            assertEquals(ZipEntry.STORED, zf.getEntry("001.jpg").method)
+            assertEquals(ZipEntry.STORED, zf.getEntry("004.webp").method)
+            assertEquals(ZipEntry.STORED, zf.getEntry(ComicInfoXml.FILENAME).method)
+        }
+
+        CbzArchive.recompressOnly(file, compressionLevel = 6)
+        ZipFile(file).use { zf ->
+            assertEquals(ZipEntry.DEFLATED, zf.getEntry("001.jpg").method)
+            assertEquals(ZipEntry.DEFLATED, zf.getEntry("003.png").method)
+            assertEquals(ZipEntry.STORED, zf.getEntry("004.webp").method)
+            assertEquals(ZipEntry.STORED, zf.getEntry("006.gif").method)
+            assertEquals(ZipEntry.DEFLATED, zf.getEntry(ComicInfoXml.FILENAME).method)
+        }
+    }
+
+    @Test
+    fun webpOnlyArchiveCompressesOnlyComicInfoXml() {
+        val file = tempFolder.newFile("webp_only.cbz")
+        val payload = ByteArray(8_192) { (it % 5).toByte() }
+        ZipOutputStream(FileOutputStream(file)).use { zos ->
+            listOf("000.webp", "001.webp").forEach { name ->
+                zos.putNextEntry(ZipEntry(name).apply {
+                    method = ZipEntry.STORED
+                    size = payload.size.toLong()
+                    compressedSize = payload.size.toLong()
+                    crc = CRC32().apply { update(payload) }.value
+                })
+                zos.write(payload)
+                zos.closeEntry()
+            }
+        }
+
+        CbzArchive.writeComicInfo(
+            file = file,
+            comicInfo = ComicInfo(series = "WebP Book", number = "1"),
+            compressionLevel = 6,
+        )
+
+        ZipFile(file).use { zf ->
+            assertEquals(ZipEntry.STORED, zf.getEntry("000.webp").method)
+            assertEquals(ZipEntry.STORED, zf.getEntry("001.webp").method)
+            assertEquals(ZipEntry.DEFLATED, zf.getEntry(ComicInfoXml.FILENAME).method)
+        }
+        assertEquals("Store (무압축)", CbzArchive.inspect(file).compressionSummary)
+    }
 }
