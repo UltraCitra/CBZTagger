@@ -33,7 +33,15 @@ data class CbzDocumentItem(
     val comicInfo: ComicInfo,
     val compressionSummary: String,
     val coverEntryName: String?,
-)
+) {
+    val librarySortKey: String
+        get() = comicInfo.librarySortKey(displayName)
+
+    companion object {
+        val LIBRARY_COMPARATOR: Comparator<CbzDocumentItem> =
+            ComicInfo.librarySortComparator(CbzDocumentItem::comicInfo, CbzDocumentItem::displayName)
+    }
+}
 
 data class ExternalFolderCandidate(
     val folderName: String,
@@ -115,7 +123,7 @@ class SafCbzRepository(private val context: Context) {
 
         cbzFiles.mapNotNull { doc ->
             runCatching { inspectUri(doc.uri, doc.name ?: resolveDisplayName(doc.uri)) }.getOrNull()
-        }
+        }.sortedWith(CbzDocumentItem.LIBRARY_COMPARATOR)
     }
 
     suspend fun resolveFolderDisplayName(treeUri: Uri): String = withContext(Dispatchers.IO) {

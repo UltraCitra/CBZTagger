@@ -78,6 +78,60 @@ class ComicInfoDisplayTest {
     }
 
     @Test
+    fun librarySortComparator_sortsSufficientMetaByHeadlineAndInsufficientByFilename() {
+        data class Entry(val filename: String, val info: ComicInfo)
+
+        val items = listOf(
+            // Sufficient metadata (Series + Number), numeric filename would sort first if sorted by filename
+            Entry("0001.cbz", ComicInfo(series = "나 혼자만 레벨업", number = "10", penciller = "장성락")),
+            Entry("9999.cbz", ComicInfo(series = "나 혼자만 레벨업", number = "2", penciller = "장성락")),
+            Entry("5000.cbz", ComicInfo(series = "나 혼자만 레벨업", number = "1", penciller = "장성락")),
+            // Sufficient metadata (Title only / one-shot)
+            Entry("zzzz.cbz", ComicInfo(title = "다람쥐 단편집", penciller = "홍길동")),
+            // Insufficient metadata (empty) -> sorted by filename
+            Entry("가나다.cbz", ComicInfo()),
+            // Insufficient metadata (series without number) -> sorted by filename
+            Entry("라디오.cbz", ComicInfo(series = "가나다 시리즈")),
+            // Insufficient metadata (author only) -> sorted by filename
+            Entry("마법사.cbz", ComicInfo(penciller = "김작가")),
+        )
+
+        val sorted = items.sortedWith(
+            ComicInfo.librarySortComparator(Entry::info, Entry::filename),
+        )
+
+        assertEquals(
+            listOf(
+                "가나다.cbz", // filename headline: 가나다.cbz
+                "5000.cbz",  // metadata headline: 나 혼자만 레벨업 #1 | 장성락
+                "9999.cbz",  // metadata headline: 나 혼자만 레벨업 #2 | 장성락
+                "0001.cbz",  // metadata headline: 나 혼자만 레벨업 #10 | 장성락
+                "zzzz.cbz",  // metadata headline: 다람쥐 단편집 | 홍길동
+                "라디오.cbz", // filename headline: 라디오.cbz
+                "마법사.cbz", // filename headline: 마법사.cbz
+            ),
+            sorted.map { it.filename },
+        )
+    }
+
+    @Test
+    fun librarySortComparator_usesFilenameAsTieBreaker() {
+        data class Entry(val filename: String, val info: ComicInfo)
+
+        val sameMeta = ComicInfo(series = "원피스", number = "1", penciller = "오다 에이치로")
+        val sorted = listOf(
+            Entry("book_10.cbz", sameMeta),
+            Entry("book_2.cbz", sameMeta),
+            Entry("book_1.cbz", sameMeta),
+        ).sortedWith(ComicInfo.librarySortComparator(Entry::info, Entry::filename))
+
+        assertEquals(
+            listOf("book_1.cbz", "book_2.cbz", "book_10.cbz"),
+            sorted.map { it.filename },
+        )
+    }
+
+    @Test
     fun fastScrollbarMath_handlesZeroAndNormalTrackHeights() {
         val zeroThumb = FastScrollbarMath.computeThumbHeight(0f, 24f, 132f, 0.1f)
         assertEquals(1f, zeroThumb, 0.001f)

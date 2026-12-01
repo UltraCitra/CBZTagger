@@ -13,7 +13,6 @@ import com.cbztagger.app.core.ComicInfo
 import com.cbztagger.app.core.ExternalFolderImporter
 import com.cbztagger.app.core.FileRenamer
 import com.cbztagger.app.core.FilenameParser
-import com.cbztagger.app.core.NaturalOrderComparator
 import com.cbztagger.app.data.AppLanguage
 import com.cbztagger.app.data.AppLocaleHelper
 import com.cbztagger.app.data.AppPreferences
@@ -93,6 +92,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun str(@StringRes resId: Int, vararg args: Any): String =
         AppLocaleHelper.wrapContext(getApplication()).getString(resId, *args)
 
+    private fun sortLibraryItems(items: Collection<CbzDocumentItem>): List<CbzDocumentItem> =
+        items.sortedWith(CbzDocumentItem.LIBRARY_COMPARATOR)
+
     private val _uiState = MutableStateFlow(
         MainUiState(
             settings = prefs.load().let { loaded ->
@@ -171,15 +173,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 folderName to loaded
             }
                 .onSuccess { (folderName, loaded) ->
+                    val sortedLoaded = sortLibraryItems(loaded)
                     _uiState.update {
                         it.copy(
                             currentFolderName = folderName,
-                            items = loaded,
+                            items = sortedLoaded,
                             progress = null,
-                            statusMessage = str(R.string.msg_folder_loaded, loaded.size),
+                            statusMessage = str(R.string.msg_folder_loaded, sortedLoaded.size),
                         )
                     }
-                    loadThumbnailsFor(loaded)
+                    loadThumbnailsFor(sortedLoaded)
                 }
                 .onFailure { err ->
                     _uiState.update {
@@ -208,7 +211,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         added++
                     }
             }
-            val list = existing.values.toList()
+            val list = sortLibraryItems(existing.values)
             _uiState.update {
                 it.copy(
                     items = list,
@@ -225,7 +228,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(progress = ProgressState(str(R.string.progress_opening_file))) }
             runCatching { repo.inspectUri(uri) }
                 .onSuccess { item ->
-                    val merged = (_uiState.value.items.filterNot { it.uri == uri }) + item
+                    val merged = sortLibraryItems((_uiState.value.items.filterNot { it.uri == uri }) + item)
                     _uiState.update { it.copy(items = merged, progress = null) }
                     openEditor(item)
                     loadThumbnailsFor(listOf(item))
@@ -380,7 +383,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { state ->
                     state.copy(
                         screen = if (navigateBackAfterSave) ActiveScreen.LIBRARY else state.screen,
-                        items = state.items.map { if (it.uri == refreshed.uri) refreshed else it },
+                        items = sortLibraryItems(state.items.map { if (it.uri == refreshed.uri) refreshed else it }),
                         editor = ed.copy(
                             item = refreshed,
                             draft = refreshed.comicInfo,
@@ -413,7 +416,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.onSuccess { refreshed ->
                 _uiState.update { state ->
                     state.copy(
-                        items = state.items.map { if (it.uri == refreshed.uri) refreshed else it },
+                        items = sortLibraryItems(state.items.map { if (it.uri == refreshed.uri) refreshed else it }),
                         editor = ed.copy(item = refreshed, draft = refreshed.comicInfo, isDirty = false),
                         progress = null,
                         statusMessage = str(R.string.msg_xml_deleted),
@@ -448,8 +451,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         state.thumbnails
                     }
                     state.copy(
-                        items = state.items.map { if (it.uri == ed.item.uri) refreshed else it }
-                            .sortedWith(compareBy(NaturalOrderComparator) { it.displayName }),
+                        items = sortLibraryItems(state.items.map { if (it.uri == ed.item.uri) refreshed else it }),
                         thumbnails = nextThumbs,
                         editor = ed.copy(item = refreshed),
                         progress = null,
@@ -677,7 +679,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val mergedItems = if (shouldMergeIntoList && importedItems.isNotEmpty()) {
                 val byUri = _uiState.value.items.associateBy { it.uri }.toMutableMap()
                 importedItems.forEach { byUri[it.uri] = it }
-                byUri.values.sortedWith(compareBy(NaturalOrderComparator) { it.displayName })
+                sortLibraryItems(byUri.values)
             } else {
                 _uiState.value.items
             }
@@ -742,7 +744,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             _uiState.update {
                 it.copy(
-                    items = it.items.map { item -> updatedMap[item.uri] ?: item },
+                    items = sortLibraryItems(it.items.map { item -> updatedMap[item.uri] ?: item }),
                     selectedUris = emptySet(),
                     progress = null,
                     statusMessage = str(
@@ -785,7 +787,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             _uiState.update {
                 it.copy(
-                    items = it.items.map { item -> updatedMap[item.uri] ?: item },
+                    items = sortLibraryItems(it.items.map { item -> updatedMap[item.uri] ?: item }),
                     selectedUris = emptySet(),
                     progress = null,
                     statusMessage = str(R.string.msg_batch_tags_done, successCount, targets.size),
@@ -822,7 +824,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             _uiState.update {
                 it.copy(
-                    items = it.items.map { item -> updatedMap[item.uri] ?: item },
+                    items = sortLibraryItems(it.items.map { item -> updatedMap[item.uri] ?: item }),
                     selectedUris = emptySet(),
                     progress = null,
                     statusMessage = str(R.string.msg_batch_parse_done, successCount, targets.size),
@@ -908,7 +910,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
-            currentItems.sortWith(compareBy(NaturalOrderComparator) { it.displayName })
+            currentItems.sortWith(CbzDocumentItem.LIBRARY_COMPARATOR)
 
             val summaryMsg = buildString {
                 append(str(R.string.msg_batch_rename_done, renamedCount, targets.size))

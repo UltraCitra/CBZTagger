@@ -169,6 +169,14 @@ data class ComicInfo(
         }
     }
 
+    /**
+     * Primary sort key matching the headline displayed on the main library card:
+     * - When sufficient metadata exists ((Series + Number) or Title): metadata display headline
+     * - Otherwise: [displayName] (filename)
+     */
+    fun librarySortKey(displayName: String): String =
+        if (hasLibraryHeadlineMeta()) formatLibraryMetaLine(emptyFallback = "") else displayName
+
     fun applyBatchPatch(patch: BatchTagPatch): ComicInfo = copy(
         series = patch.series?.takeIf { it.isNotBlank() } ?: series,
         publisher = patch.publisher?.takeIf { it.isNotBlank() } ?: publisher,
@@ -183,6 +191,18 @@ data class ComicInfo(
         count = patch.count ?: count,
         notes = patch.notes?.takeIf { it.isNotBlank() } ?: notes,
     )
+
+    companion object {
+        fun <T> librarySortComparator(
+            comicInfoSelector: (T) -> ComicInfo,
+            displayNameSelector: (T) -> String,
+        ): Comparator<T> =
+            compareBy(NaturalOrderComparator) { item: T ->
+                comicInfoSelector(item).librarySortKey(displayNameSelector(item))
+            }.thenBy(NaturalOrderComparator) { item: T ->
+                displayNameSelector(item)
+            }
+    }
 }
 
 data class BatchTagPatch(
