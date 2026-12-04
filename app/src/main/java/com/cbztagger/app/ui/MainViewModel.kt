@@ -169,7 +169,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             runCatching {
                 val folderName = repo.resolveFolderDisplayName(treeUri)
-                val loaded = repo.listFolder(treeUri)
+                val loaded = repo.listFolder(treeUri) { processed, total ->
+                    _uiState.update {
+                        it.copy(
+                            progress = ProgressState(
+                                title = str(R.string.progress_scanning_folder),
+                                detail = "$processed / $total",
+                                current = processed,
+                                total = total,
+                            ),
+                        )
+                    }
+                }
                 folderName to loaded
             }
                 .onSuccess { (folderName, loaded) ->
@@ -370,7 +381,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (renameMap.isNotEmpty() || navigateBackAfterSave) {
                     repo.closeEditorSession()
                 }
-                val refreshed = repo.inspectUri(ed.item.uri, ed.item.displayName)
+                val refreshed = repo.inspectUri(
+                    uri = ed.item.uri,
+                    knownName = ed.item.displayName,
+                    parentDocId = ed.item.parentDocId,
+                    relativeFolder = ed.item.relativeFolder,
+                )
                 val updatedPageNames = if (renameMap.isNotEmpty() && !navigateBackAfterSave) {
                     runCatching { repo.loadPageNames(ed.item.uri) }.getOrElse { ed.displayedPageNames }
                 } else if (renameMap.isNotEmpty()) {
@@ -412,7 +428,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(progress = ProgressState(str(R.string.progress_deleting_xml), detail = ed.item.displayName)) }
             runCatching {
                 repo.removeComicInfo(ed.item.uri, compressionLevel = -1)
-                repo.inspectUri(ed.item.uri, ed.item.displayName)
+                repo.inspectUri(
+                    uri = ed.item.uri,
+                    knownName = ed.item.displayName,
+                    parentDocId = ed.item.parentDocId,
+                    relativeFolder = ed.item.relativeFolder,
+                )
             }.onSuccess { refreshed ->
                 _uiState.update { state ->
                     state.copy(
@@ -440,7 +461,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val renamed = repo.renameDocument(ed.item.uri, newName)
             if (renamed != null) {
                 val (renamedUri, actualName) = renamed
-                val refreshed = runCatching { repo.inspectUri(renamedUri, actualName) }.getOrElse {
+                val refreshed = runCatching {
+                    repo.inspectUri(
+                        uri = renamedUri,
+                        knownName = actualName,
+                        parentDocId = ed.item.parentDocId,
+                        relativeFolder = ed.item.relativeFolder,
+                    )
+                }.getOrElse {
                     ed.item.copy(uri = renamedUri, displayName = actualName)
                 }
                 _uiState.update { state ->
@@ -737,7 +765,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val res = repo.recompressOnly(item.uri, targetLevel)
                     beforeTotal += res.beforeBytes
                     afterTotal += res.afterBytes
-                    updatedMap[item.uri] = repo.inspectUri(item.uri, item.displayName)
+                    updatedMap[item.uri] = repo.inspectUri(
+                        uri = item.uri,
+                        knownName = item.displayName,
+                        parentDocId = item.parentDocId,
+                        relativeFolder = item.relativeFolder,
+                    )
                     successCount++
                 }
             }
@@ -780,7 +813,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching {
                     val merged = item.comicInfo.applyBatchPatch(patch)
                     repo.saveComicInfo(item.uri, merged, compressionLevel)
-                    updatedMap[item.uri] = repo.inspectUri(item.uri, item.displayName)
+                    updatedMap[item.uri] = repo.inspectUri(
+                        uri = item.uri,
+                        knownName = item.displayName,
+                        parentDocId = item.parentDocId,
+                        relativeFolder = item.relativeFolder,
+                    )
                     successCount++
                 }
             }
@@ -817,7 +855,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching {
                     val parsed = FilenameParser.applyToComicInfo(item.comicInfo, item.displayName, overwriteExisting)
                     repo.saveComicInfo(item.uri, parsed, compressionLevel)
-                    updatedMap[item.uri] = repo.inspectUri(item.uri, item.displayName)
+                    updatedMap[item.uri] = repo.inspectUri(
+                        uri = item.uri,
+                        knownName = item.displayName,
+                        parentDocId = item.parentDocId,
+                        relativeFolder = item.relativeFolder,
+                    )
                     successCount++
                 }
             }
@@ -856,10 +899,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val currentItems = _uiState.value.items.toMutableList()
             val thumbs = _uiState.value.thumbnails.toMutableMap()
 
-            val existingNamesLower = _uiState.value.settings.lastFolderUri
+            val rootTreeUri = _uiState.value.settings.lastFolderUri
                 ?.takeIf { it.isNotBlank() }
-                ?.let { runCatching { repo.listExistingFileNamesLower(Uri.parse(it)) }.getOrNull() }
-                ?: currentItems.mapTo(mutableSetOf()) { it.displayName.lowercase(Locale.US) }
+                ?.let { Uri.parse(it) }
+            val existingNamesByParent = mutableMapOf<String, MutableSet<String>>()
+
+            suspend fun existingNamesFor(item: CbzDocumentItem): MutableSet<String> {
+                val key = item.parentDocId ?: ""
+                return existingNamesByParent.getOrPut(key) {
+                    val queried = rootTreeUri?.let { tree ->
+                        runCatching { repo.listExistingFileNamesLower(tree, item.parentDocId) }.getOrNull()
+                    }
+                    queried ?: currentItems
+                        .filter { (it.parentDocId ?: "") == key }
+                        .mapTo(mutableSetOf()) { it.displayName.lowercase(Locale.US) }
+                }
+            }
 
             targets.forEachIndexed { idx, item ->
                 if (!FileRenamer.hasMetadataForTemplate(item.comicInfo, template, useTitleForOneshot)) {
@@ -879,6 +934,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     return@forEachIndexed
                 }
 
+                val existingNamesLower = existingNamesFor(item)
                 val oldLower = item.displayName.lowercase(Locale.US)
                 existingNamesLower.remove(oldLower)
                 val targetName = FileRenamer.uniqueTargetFilename(desiredName, existingNamesLower)

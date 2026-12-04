@@ -10,10 +10,12 @@ import androidx.annotation.StringRes
 import androidx.documentfile.provider.DocumentFile
 import com.cbztagger.app.R
 import com.cbztagger.app.core.CbzArchive
+import com.cbztagger.app.core.CbzFolderScanner
 import com.cbztagger.app.core.CbzSummary
 import com.cbztagger.app.core.CbzWriteResult
 import com.cbztagger.app.core.ComicInfo
 import com.cbztagger.app.core.ExternalFolderImporter
+import com.cbztagger.app.core.FolderEntry
 import com.cbztagger.app.core.NaturalOrderComparator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -33,6 +35,8 @@ data class CbzDocumentItem(
     val comicInfo: ComicInfo,
     val compressionSummary: String,
     val coverEntryName: String?,
+    val parentDocId: String? = null,
+    val relativeFolder: String = "",
 ) {
     val librarySortKey: String
         get() = comicInfo.librarySortKey(displayName)
@@ -113,16 +117,58 @@ class SafCbzRepository(private val context: Context) {
         editorSessionUri = null
     }
 
-    suspend fun listFolder(treeUri: Uri): List<CbzDocumentItem> = withContext(Dispatchers.IO) {
-        val root = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext emptyList()
-        val cbzFiles = root.listFiles()
-            .filter { doc ->
-                doc.isFile && isCbzFilename(doc.name.orEmpty())
+    suspend fun listFolder(
+        treeUri: Uri,
+        onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> },
+    ): List<CbzDocumentItem> = withContext(Dispatchers.IO) {
+        val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+        if (rootDocId != null) {
+            val discovered = CbzFolderScanner.collectRecursively(rootDocId) { dirId ->
+                queryChildren(treeUri, dirId).map { child ->
+                    FolderEntry(id = child.docId, name = child.name, isDirectory = child.isDirectory)
+                }
             }
-            .sortedWith(compareBy(NaturalOrderComparator) { it.name.orEmpty() })
+            val total = discovered.size
+            return@withContext discovered.mapIndexedNotNull { idx, file ->
+                onProgress(idx + 1, total)
+                val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, file.id)
+                runCatching {
+                    inspectUri(
+                        uri = docUri,
+                        knownName = file.name,
+                        parentDocId = file.parentId,
+                        relativeFolder = file.relativeFolder,
+                    )
+                }.getOrNull()
+            }.sortedWith(CbzDocumentItem.LIBRARY_COMPARATOR)
+        }
 
-        cbzFiles.mapNotNull { doc ->
-            runCatching { inspectUri(doc.uri, doc.name ?: resolveDisplayName(doc.uri)) }.getOrNull()
+        val root = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext emptyList()
+        val cbzDocs = mutableListOf<Pair<DocumentFile, String>>()
+        val queue = ArrayDeque<Pair<DocumentFile, String>>().apply { addLast(root to "") }
+        while (queue.isNotEmpty()) {
+            val (dir, rel) = queue.removeFirst()
+            for (child in dir.listFiles()) {
+                val name = child.name.orEmpty()
+                if (name.isBlank() || name.startsWith(".")) continue
+                if (child.isDirectory) {
+                    val nextRel = if (rel.isEmpty()) name else "$rel/$name"
+                    queue.addLast(child to nextRel)
+                } else if (child.isFile && CbzFolderScanner.isCbzFilename(name)) {
+                    cbzDocs += child to rel
+                }
+            }
+        }
+        val total = cbzDocs.size
+        cbzDocs.mapIndexedNotNull { idx, (doc, rel) ->
+            onProgress(idx + 1, total)
+            runCatching {
+                inspectUri(
+                    uri = doc.uri,
+                    knownName = doc.name ?: resolveDisplayName(doc.uri),
+                    relativeFolder = rel,
+                )
+            }.getOrNull()
         }.sortedWith(CbzDocumentItem.LIBRARY_COMPARATOR)
     }
 
@@ -214,9 +260,12 @@ class SafCbzRepository(private val context: Context) {
         candidates
     }
 
-    suspend fun listExistingFileNamesLower(treeUri: Uri): MutableSet<String> = withContext(Dispatchers.IO) {
-        val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
-        queryChildren(treeUri, rootDocId)
+    suspend fun listExistingFileNamesLower(
+        treeUri: Uri,
+        parentDocId: String? = null,
+    ): MutableSet<String> = withContext(Dispatchers.IO) {
+        val targetDocId = parentDocId ?: DocumentsContract.getTreeDocumentId(treeUri)
+        queryChildren(treeUri, targetDocId)
             .filterNot { it.isDirectory }
             .mapTo(mutableSetOf()) { it.name.lowercase(Locale.US) }
     }
@@ -269,6 +318,7 @@ class SafCbzRepository(private val context: Context) {
             writeBackToUri(tempCbz, createdUri)
             val actualName = resolveDisplayName(createdUri)
 
+            val destRootDocId = runCatching { DocumentsContract.getTreeDocumentId(destTreeUri) }.getOrNull()
             val summary = CbzArchive.inspect(tempCbz)
             val item = CbzDocumentItem(
                 uri = createdUri,
@@ -279,6 +329,7 @@ class SafCbzRepository(private val context: Context) {
                 comicInfo = summary.comicInfo,
                 compressionSummary = summary.compressionSummary,
                 coverEntryName = summary.pageNames.firstOrNull(),
+                parentDocId = destRootDocId,
             )
 
             if (deleteSourceAfterImport && !candidate.isRootFolderItself) {
@@ -291,7 +342,12 @@ class SafCbzRepository(private val context: Context) {
         }
     }
 
-    suspend fun inspectUri(uri: Uri, knownName: String? = null): CbzDocumentItem = withContext(Dispatchers.IO) {
+    suspend fun inspectUri(
+        uri: Uri,
+        knownName: String? = null,
+        parentDocId: String? = null,
+        relativeFolder: String = "",
+    ): CbzDocumentItem = withContext(Dispatchers.IO) {
         val displayName = knownName ?: resolveDisplayName(uri)
         withTempCopy(uri) { tempFile ->
             val summary: CbzSummary = CbzArchive.inspect(tempFile)
@@ -304,6 +360,8 @@ class SafCbzRepository(private val context: Context) {
                 comicInfo = summary.comicInfo,
                 compressionSummary = summary.compressionSummary,
                 coverEntryName = summary.pageNames.firstOrNull(),
+                parentDocId = parentDocId,
+                relativeFolder = relativeFolder,
             )
         }
     }
@@ -468,11 +526,6 @@ class SafCbzRepository(private val context: Context) {
             if (renamed != null) return renamed
         }
         return created
-    }
-
-    private fun isCbzFilename(name: String): Boolean {
-        val lower = name.lowercase()
-        return lower.endsWith(".cbz") || lower.endsWith(".zip")
     }
 
     private fun resolveDisplayName(uri: Uri): String {
