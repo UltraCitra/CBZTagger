@@ -68,6 +68,41 @@ class FilenameAndRenamerTest {
     }
 
     @Test
+    fun formatsFilenameWithPencillerAndWriterTokens() {
+        val sameAuthor = ComicInfo(
+            series = "원피스",
+            number = "1",
+            year = 2024,
+            penciller = "오다 에이치로",
+            writer = "오다 에이치로",
+        )
+        assertEquals(
+            "[오다 에이치로] 원피스 #001 (2024).cbz",
+            FileRenamer.formatFilename(sameAuthor, "[{penciller}] {series} #{issue} ({year})"),
+        )
+
+        val splitAuthor = ComicInfo(
+            series = "데스노트",
+            number = "1",
+            penciller = "오바타 타케시",
+            writer = "오바 츠구미",
+        )
+        assertEquals(
+            "[오바타 타케시] 데스노트 #001 (오바 츠구미).cbz",
+            FileRenamer.formatFilename(splitAuthor, "[{penciller}] {series} #{issue} ({writer})"),
+        )
+
+        val noAuthor = ComicInfo(series = "데스노트", number = "2")
+        assertEquals(
+            "데스노트 #002.cbz",
+            FileRenamer.formatFilename(noAuthor, "[{penciller}] {series} #{issue}"),
+        )
+        assertEquals(false, FileRenamer.hasMetadataForTemplate(ComicInfo(), "[{penciller}] {writer}"))
+        assertEquals(true, FileRenamer.hasMetadataForTemplate(ComicInfo(penciller = "홍길동"), "[{penciller}]"))
+        assertEquals(true, FileRenamer.hasMetadataForTemplate(ComicInfo(writer = "김작가"), "[{writer}]"))
+    }
+
+    @Test
     fun batchTagPatchOnlyOverwritesNonBlankFields() {
         val existing = ComicInfo(series = "Old", number = "1", publisher = "DC", year = 2020)
         val patch = BatchTagPatch(series = "New Series", genre = "Action")

@@ -231,7 +231,7 @@
     <string name="settings_manga_dir_desc">켜면 Manga 태그가 Yes / YesAndRightToLeft일 때 우→좌(오른쪽에서 왼쪽)로 넘깁니다. 끄면 항상 좌→우로 이동합니다.</string>
     <string name="settings_rename_title">파일명 변경 (Rename) 기본 설정</string>
     <string name="settings_rename_template_label">기본 템플릿</string>
-    <string name="settings_rename_template_help">사용 가능: {series}, {issue}, {volume}, {year}, {title}, {publisher}</string>
+    <string name="settings_rename_template_help">사용 가능: {series}, {issue}, {volume}, {year}, {title}, {publisher}, {penciller}, {writer}</string>
     <string name="settings_rename_padding_label">권수 0-패딩</string>
     <string name="settings_rename_cleanup">빈 괄호·공백 자동 정리</string>
     <string name="settings_language_title">언어 (Language)</string>
@@ -269,6 +269,7 @@
     <string name="rename_preset_kr_vol">한국어 권: 시리즈 001권 (2024).cbz</string>
     <string name="rename_preset_volume">볼륨 포함: Series v01 #001 (2024).cbz</string>
     <string name="rename_preset_title">제목 포함: Series #001 - Title.cbz</string>
+    <string name="rename_preset_author">작가 포함: [작가] Series #001 (2024).cbz</string>
     <string name="rename_preset_simple">간단: Series 001.cbz</string>
 
     <!-- ViewModel & Repository messages -->

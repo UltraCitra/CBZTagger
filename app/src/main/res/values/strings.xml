@@ -231,7 +231,7 @@
     <string name="settings_manga_dir_desc">When enabled, Yes / YesAndRightToLeft flips pages right-to-left. When disabled, always flips left-to-right.</string>
     <string name="settings_rename_title">Default File Rename Settings</string>
     <string name="settings_rename_template_label">Default template</string>
-    <string name="settings_rename_template_help">Available: {series}, {issue}, {volume}, {year}, {title}, {publisher}</string>
+    <string name="settings_rename_template_help">Available: {series}, {issue}, {volume}, {year}, {title}, {publisher}, {penciller}, {writer}</string>
     <string name="settings_rename_padding_label">Issue 0-padding</string>
     <string name="settings_rename_cleanup">Clean empty brackets &amp; spaces</string>
     <string name="settings_language_title">Language</string>
@@ -269,6 +269,7 @@
     <string name="rename_preset_kr_vol">Korean Vol: Series 001권 (2024).cbz</string>
     <string name="rename_preset_volume">With Volume: Series v01 #001 (2024).cbz</string>
     <string name="rename_preset_title">With Title: Series #001 - Title.cbz</string>
+    <string name="rename_preset_author">With Penciller: [Penciller] Series #001 (2024).cbz</string>
     <string name="rename_preset_simple">Simple: Series 001.cbz</string>
 
     <!-- ViewModel & Repository messages -->

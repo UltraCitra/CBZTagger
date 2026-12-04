@@ -718,6 +718,7 @@ private fun BatchRenameDialog(
                     value = template,
                     onValueChange = { template = it },
                     label = { Text(stringResource(R.string.batch_rename_template_label)) },
+                    supportingText = { Text(stringResource(R.string.settings_rename_template_help)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

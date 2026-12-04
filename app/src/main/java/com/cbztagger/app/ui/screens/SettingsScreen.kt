@@ -3,6 +3,7 @@ package com.cbztagger.app.ui.screens
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -333,11 +334,22 @@ fun SettingsScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         FileRenamer.PRESET_TEMPLATES.forEach { (tpl, desc) ->
                             AssistChip(
                                 onClick = { onUpdateSettings(settings.copy(renameTemplate = tpl)) },
-                                label = { Text(localizedRenamePresetLabel(tpl, desc)) },
+                                label = {
+                                    Text(
+                                        text = localizedRenamePresetLabel(tpl, desc),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                             )
                         }
                     }

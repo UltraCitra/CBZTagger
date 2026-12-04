@@ -45,6 +45,7 @@ fun localizedRenamePresetLabel(template: String, fallback: String): String = whe
     "{series} {issue}권 ({year})" -> stringResource(R.string.rename_preset_kr_vol)
     "{series} v{volume} #{issue} ({year})" -> stringResource(R.string.rename_preset_volume)
     "{series} #{issue} - {title}" -> stringResource(R.string.rename_preset_title)
+    "[{penciller}] {series} #{issue} ({year})" -> stringResource(R.string.rename_preset_author)
     "{series} {issue}" -> stringResource(R.string.rename_preset_simple)
     else -> fallback
 }

@@ -2,7 +2,8 @@ package com.cbztagger.app.core
 
 /**
  * Template-based CBZ filename generator.
- * Supports placeholders: {series}, {issue}, {number}, {volume}, {year}, {title}, {publisher}, {count}
+ * Supports placeholders:
+ * {series}, {issue}, {number}, {volume}, {year}, {title}, {publisher}, {penciller}, {writer}, {count}
  */
 object FileRenamer {
     const val DEFAULT_TEMPLATE = "{series} #{issue} ({year})"
@@ -12,6 +13,7 @@ object FileRenamer {
         "{series} {issue}권 ({year})" to "한국어 권: 시리즈 001권 (2024).cbz",
         "{series} v{volume} #{issue} ({year})" to "볼륨 포함: Series v01 #001 (2024).cbz",
         "{series} #{issue} - {title}" to "제목 포함: Series #001 - Title.cbz",
+        "[{penciller}] {series} #{issue} ({year})" to "작가 포함: [작가] Series #001 (2024).cbz",
         "{series} {issue}" to "간단: Series 001.cbz",
     )
 
@@ -41,6 +43,8 @@ object FileRenamer {
             "{year}" to info.year?.toString().orEmpty(),
             "{title}" to info.title,
             "{publisher}" to info.publisher,
+            "{penciller}" to info.penciller,
+            "{writer}" to info.writer,
             "{count}" to info.count?.toString().orEmpty(),
         )
         val referenced = tokenValues.filter { (token, _) -> tpl.contains(token, ignoreCase = true) }
@@ -88,6 +92,8 @@ object FileRenamer {
             "{year}" to (info.year?.toString().orEmpty()),
             "{title}" to sanitizePart(info.title),
             "{publisher}" to sanitizePart(info.publisher),
+            "{penciller}" to sanitizePart(info.penciller),
+            "{writer}" to sanitizePart(info.writer),
             "{count}" to (info.count?.toString().orEmpty()),
         )
 
