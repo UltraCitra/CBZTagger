@@ -737,6 +737,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Batch Operations ---
 
+    fun batchDeleteSelectedFiles() {
+        val targets = _uiState.value.selectedItems
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            val deletedUris = mutableSetOf<Uri>()
+            var failedCount = 0
+
+            targets.forEachIndexed { idx, item ->
+                _uiState.update {
+                    it.copy(
+                        progress = ProgressState(
+                            title = str(R.string.progress_batch_deleting, idx + 1, targets.size),
+                            detail = item.displayName,
+                            current = idx + 1,
+                            total = targets.size,
+                        ),
+                    )
+                }
+                if (repo.deleteDocument(item.uri)) {
+                    deletedUris += item.uri
+                } else {
+                    failedCount++
+                }
+            }
+
+            val summaryMsg = buildString {
+                append(str(R.string.msg_batch_delete_done, deletedUris.size, targets.size))
+                if (failedCount > 0) {
+                    append(" (${str(R.string.msg_batch_rename_failed, failedCount)})")
+                }
+            }
+
+            _uiState.update { state ->
+                state.copy(
+                    items = state.items.filterNot { it.uri in deletedUris },
+                    thumbnails = state.thumbnails - deletedUris,
+                    selectedUris = emptySet(),
+                    progress = null,
+                    statusMessage = summaryMsg,
+                )
+            }
+        }
+    }
+
     fun batchRecompress(targetLevel: Int) {
         val targets = _uiState.value.selectedItems
         if (targets.isEmpty()) return

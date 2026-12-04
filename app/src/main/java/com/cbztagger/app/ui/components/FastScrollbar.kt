@@ -1,10 +1,12 @@
 package com.cbztagger.app.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -27,6 +29,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -75,11 +78,38 @@ internal object FastScrollbarMath {
         val usableTrack = (effectiveTrack - thumbHeightPx).coerceAtLeast(1f)
         return verticalPaddingPx + fraction.coerceIn(0f, 1f) * usableTrack
     }
+
+    fun bookmarkIndicesToFractions(
+        bookmarkedIndices: Collection<Int>,
+        totalItems: Int,
+    ): List<Float> {
+        if (totalItems <= 1 || bookmarkedIndices.isEmpty()) return emptyList()
+        val denom = (totalItems - 1).toFloat()
+        return bookmarkedIndices
+            .asSequence()
+            .filter { it in 0 until totalItems }
+            .distinct()
+            .sorted()
+            .map { (it / denom).coerceIn(0f, 1f) }
+            .toList()
+    }
+
+    fun fractionToMarkerCenterY(
+        fraction: Float,
+        trackHeightPx: Float,
+        verticalPaddingPx: Float,
+        markerRadiusPx: Float,
+    ): Float {
+        val minY = verticalPaddingPx + markerRadiusPx
+        val maxY = (trackHeightPx - verticalPaddingPx - markerRadiusPx).coerceAtLeast(minY)
+        return minY + fraction.coerceIn(0f, 1f) * (maxY - minY)
+    }
 }
 
 /**
  * Browser-style vertical fast-scroll slider rail on the right edge of a [LazyListState].
  * Supports both direct tap-to-jump and continuous vertical dragging without top/bottom buttons.
+ * Optional [markerFractions] (values in `0f..1f`) render indicator dots along the track (e.g. bookmarks).
  */
 @Composable
 fun LazyListFastScrollbar(
@@ -87,6 +117,7 @@ fun LazyListFastScrollbar(
     totalItems: Int,
     onIndicatorChange: (FastScrollIndicator?) -> Unit,
     modifier: Modifier = Modifier,
+    markerFractions: List<Float> = emptyList(),
 ) {
     var isDragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
@@ -298,6 +329,26 @@ fun LazyListFastScrollbar(
                         .clip(RoundedCornerShape(4.dp))
                         .background(thumbColor),
                 )
+            }
+
+            if (markerFractions.isNotEmpty()) {
+                val dotColor = MaterialTheme.colorScheme.primary
+                val haloColor = MaterialTheme.colorScheme.surface
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val dotRadius = 3.dp.toPx()
+                    val haloRadius = 4.dp.toPx()
+                    val centerX = size.width / 2f
+                    markerFractions.forEach { fraction ->
+                        val cy = FastScrollbarMath.fractionToMarkerCenterY(
+                            fraction = fraction,
+                            trackHeightPx = size.height,
+                            verticalPaddingPx = verticalPaddingPx,
+                            markerRadiusPx = haloRadius,
+                        )
+                        drawCircle(color = haloColor, radius = haloRadius, center = Offset(centerX, cy))
+                        drawCircle(color = dotColor, radius = dotRadius, center = Offset(centerX, cy))
+                    }
+                }
             }
         }
     }

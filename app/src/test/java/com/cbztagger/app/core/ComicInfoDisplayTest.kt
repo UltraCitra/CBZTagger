@@ -143,4 +143,16 @@ class ComicInfoDisplayTest {
         assertEquals(0.5f, FastScrollbarMath.pointerYToFraction(524f, 1048f, 24f, thumb), 0.001f)
         assertEquals(1f, FastScrollbarMath.pointerYToFraction(1024f, 1048f, 24f, thumb), 0.001f)
     }
+
+    @Test
+    fun fastScrollbarMath_mapsBookmarkIndicesToTrackMarkerPositions() {
+        assertEquals(emptyList<Float>(), FastScrollbarMath.bookmarkIndicesToFractions(listOf(0), totalItems = 1))
+        assertEquals(
+            listOf(0f, 0.5f, 1f),
+            FastScrollbarMath.bookmarkIndicesToFractions(listOf(10, 0, 5, 5, -1, 11), totalItems = 11),
+        )
+        assertEquals(12f, FastScrollbarMath.fractionToMarkerCenterY(0f, trackHeightPx = 200f, verticalPaddingPx = 8f, markerRadiusPx = 4f), 0.001f)
+        assertEquals(100f, FastScrollbarMath.fractionToMarkerCenterY(0.5f, trackHeightPx = 200f, verticalPaddingPx = 8f, markerRadiusPx = 4f), 0.001f)
+        assertEquals(188f, FastScrollbarMath.fractionToMarkerCenterY(1f, trackHeightPx = 200f, verticalPaddingPx = 8f, markerRadiusPx = 4f), 0.001f)
+    }
 }

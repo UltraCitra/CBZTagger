@@ -37,6 +37,7 @@
     <string name="library_cd_add_files">CBZ 파일 추가</string>
     <string name="library_cd_import_external">외부 파일 불러오기</string>
     <string name="library_cd_settings">설정</string>
+    <string name="library_cd_delete_selected">선택한 파일 삭제</string>
     <string name="library_nav_batch_compress">일괄 압축</string>
     <string name="library_nav_batch_tags">일괄 태그</string>
     <string name="library_nav_batch_parse">파일명 파싱</string>
@@ -50,6 +51,9 @@
     <string name="no_metadata">메타데이터 없음</string>
 
     <!-- Batch dialogs in LibraryScreen -->
+    <string name="batch_delete_title">파일 삭제 (%1$d개)</string>
+    <string name="batch_delete_message">선택한 %1$d개의 파일을 기기에서 영구 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.</string>
+
     <string name="batch_compress_title">일괄 ZIP 압축 변환 (%1$d개)</string>
     <string name="batch_compress_desc">선택한 CBZ 파일의 모든 이미지를 지정한 ZIP 압축 단계(0~9)로 다시 압축합니다.</string>
     <string name="batch_compress_confirm">변환 시작</string>
@@ -306,6 +310,8 @@
     <string name="progress_preparing_cbz">%1$s.cbz 준비 중…</string>
     <string name="msg_import_complete">외부 불러오기 완료: %1$d/%2$d개 (무압축 보관)</string>
     <string name="msg_import_partial_error"> · 일부 오류: %1$s</string>
+    <string name="progress_batch_deleting">파일 삭제 중 (%1$d/%2$d)</string>
+    <string name="msg_batch_delete_done">파일 삭제 완료: %1$d/%2$d개</string>
     <string name="progress_batch_compressing">일괄 압축 중 (%1$d/%2$d)</string>
     <string name="msg_batch_compress_done">일괄 압축 완료: %1$d/%2$d개 (%3$s → %4$s)</string>
     <string name="progress_batch_saving_tags">일괄 태그 저장 중 (%1$d/%2$d)</string>

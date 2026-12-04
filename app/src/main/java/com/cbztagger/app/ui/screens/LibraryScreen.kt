@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Compress
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -114,11 +116,13 @@ fun LibraryScreen(
     onToggleSelect: (Uri) -> Unit,
     onSelectAll: () -> Unit,
     onClearSelection: () -> Unit,
+    onBatchDeleteFiles: () -> Unit,
     onBatchRecompress: (Int) -> Unit,
     onBatchApplyTags: (BatchTagPatch, Int) -> Unit,
     onBatchParseFilenames: (Boolean, Int) -> Unit,
     onBatchRename: (String, Int, Boolean, Boolean) -> Unit,
 ) {
+    var showBatchDeleteConfirm by remember { mutableStateOf(false) }
     var showBatchCompress by remember { mutableStateOf(false) }
     var showBatchTags by remember { mutableStateOf(false) }
     var showBatchParse by remember { mutableStateOf(false) }
@@ -135,6 +139,13 @@ fun LibraryScreen(
                         }
                     },
                     actions = {
+                        IconButton(onClick = { showBatchDeleteConfirm = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = stringResource(R.string.library_cd_delete_selected),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
                         IconButton(onClick = onSelectAll) {
                             Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.action_select_all))
                         }
@@ -300,6 +311,34 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+
+    if (showBatchDeleteConfirm && state.selectedItems.isNotEmpty()) {
+        val selectedCount = state.selectedItems.size
+        AlertDialog(
+            onDismissRequest = { showBatchDeleteConfirm = false },
+            title = { Text(stringResource(R.string.batch_delete_title, selectedCount)) },
+            text = { Text(stringResource(R.string.batch_delete_message, selectedCount)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showBatchDeleteConfirm = false
+                        onBatchDeleteFiles()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBatchDeleteConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 
     if (showBatchCompress) {

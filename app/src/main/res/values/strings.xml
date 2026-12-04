@@ -37,6 +37,7 @@
     <string name="library_cd_add_files">Add CBZ files</string>
     <string name="library_cd_import_external">Import external folders</string>
     <string name="library_cd_settings">Settings</string>
+    <string name="library_cd_delete_selected">Delete selected files</string>
     <string name="library_nav_batch_compress">Compress</string>
     <string name="library_nav_batch_tags">Batch Tags</string>
     <string name="library_nav_batch_parse">Parse Names</string>
@@ -50,6 +51,9 @@
     <string name="no_metadata">No metadata</string>
 
     <!-- Batch dialogs in LibraryScreen -->
+    <string name="batch_delete_title">Delete Files (%1$d)</string>
+    <string name="batch_delete_message">Permanently delete %1$d selected file(s) from your device? This cannot be undone.</string>
+
     <string name="batch_compress_title">Batch ZIP Compression (%1$d)</string>
     <string name="batch_compress_desc">Recompresses all images in the selected CBZ files to the chosen ZIP compression level (0–9).</string>
     <string name="batch_compress_confirm">Start</string>
@@ -306,6 +310,8 @@
     <string name="progress_preparing_cbz">Preparing %1$s.cbz…</string>
     <string name="msg_import_complete">Import complete: %1$d/%2$d (Store)</string>
     <string name="msg_import_partial_error"> · Partial error: %1$s</string>
+    <string name="progress_batch_deleting">Deleting files (%1$d/%2$d)</string>
+    <string name="msg_batch_delete_done">Deleted %1$d/%2$d files</string>
     <string name="progress_batch_compressing">Batch compressing (%1$d/%2$d)</string>
     <string name="msg_batch_compress_done">Batch compress complete: %1$d/%2$d (%3$s → %4$s)</string>
     <string name="progress_batch_saving_tags">Batch saving tags (%1$d/%2$d)</string>

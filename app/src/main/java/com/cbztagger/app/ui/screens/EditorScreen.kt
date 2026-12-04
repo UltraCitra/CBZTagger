@@ -116,6 +116,7 @@ import com.cbztagger.app.ui.EditorState
 import com.cbztagger.app.ui.MainViewModel
 import com.cbztagger.app.ui.components.AuthorCreditInput
 import com.cbztagger.app.ui.components.FastScrollIndicator
+import com.cbztagger.app.ui.components.FastScrollbarMath
 import com.cbztagger.app.ui.components.LazyListFastScrollbar
 import com.cbztagger.app.ui.components.MangaSelectorRow
 import com.cbztagger.app.ui.components.localizeCompressionSummary
@@ -1079,11 +1080,20 @@ private fun PagesTab(
                 HorizontalDivider()
             }
                 }
+                val bookmarkMarkerFractions = remember(normalizedPages, pageCount) {
+                    FastScrollbarMath.bookmarkIndicesToFractions(
+                        bookmarkedIndices = normalizedPages.mapIndexedNotNull { idx, page ->
+                            if (page.bookmark.isNotBlank()) idx else null
+                        },
+                        totalItems = pageCount,
+                    )
+                }
                 LazyListFastScrollbar(
                     listState = listState,
                     totalItems = pageCount,
                     onIndicatorChange = { fastScrollIndicator = it },
                     modifier = Modifier.fillMaxHeight(),
+                    markerFractions = bookmarkMarkerFractions,
                 )
             }
 

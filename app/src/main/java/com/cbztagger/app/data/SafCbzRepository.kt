@@ -449,6 +449,20 @@ class SafCbzRepository(private val context: Context) {
         renamedUri to actualName
     }
 
+    suspend fun deleteDocument(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        if (editorSessionUri == uri) {
+            closeEditorSession()
+        }
+        val direct = runCatching {
+            DocumentsContract.deleteDocument(context.contentResolver, uri)
+        }.getOrDefault(false)
+        if (direct) return@withContext true
+
+        runCatching {
+            DocumentFile.fromSingleUri(context, uri)?.delete() == true
+        }.getOrDefault(false)
+    }
+
     private fun deleteFolderSafely(treeUri: Uri, folderDocId: String, folderUri: Uri) {
         val directOk = runCatching {
             DocumentsContract.deleteDocument(context.contentResolver, folderUri)
