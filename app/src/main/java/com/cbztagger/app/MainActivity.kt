@@ -3,15 +3,20 @@ package com.cbztagger.app
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -41,6 +46,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,7 +54,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,40 +73,84 @@ import com.cbztagger.app.ui.theme.ComicTagTheme
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
+    private var activeLocalizedResources: Resources? = null
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocaleHelper.wrapContext(newBase))
     }
 
+    override fun getResources(): Resources {
+        return activeLocalizedResources ?: super.getResources()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        activeLocalizedResources = null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val savedTheme = viewModel.uiState.value.settings.appTheme
+        val systemNightNow = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val initialDark = when (savedTheme) {
+            AppTheme.LIGHT -> false
+            AppTheme.DARK -> true
+            else -> systemNightNow
+        }
+        val initialBarStyle = if (initialDark) {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        }
+        enableEdgeToEdge(
+            statusBarStyle = initialBarStyle,
+            navigationBarStyle = initialBarStyle,
+        )
 
         handleIncomingIntent(intent)
 
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val baseConfig = LocalConfiguration.current
+            val localizedContext = remember(baseConfig, state.settings.appLanguage) {
+                AppLocaleHelper.createLocalizedContext(
+                    base = this@MainActivity,
+                    baseConfig = baseConfig,
+                    languageCode = state.settings.appLanguage,
+                ).also { activeLocalizedResources = it.resources }
+            }
             val systemDark = isSystemInDarkTheme()
             val useDarkTheme = when (state.settings.appTheme) {
                 AppTheme.LIGHT -> false
                 AppTheme.DARK -> true
                 else -> systemDark
             }
+            val view = LocalView.current
             LaunchedEffect(useDarkTheme) {
-                val barStyle = if (useDarkTheme) {
-                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                } else {
-                    SystemBarStyle.light(
-                        android.graphics.Color.TRANSPARENT,
-                        android.graphics.Color.TRANSPARENT,
-                    )
-                }
-                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !useDarkTheme
+                controller.isAppearanceLightNavigationBars = !useDarkTheme
             }
-            ComicTagTheme(darkTheme = useDarkTheme) {
-                ComicTagApp(viewModel = viewModel)
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedContext.resources.configuration,
+                LocalActivityResultRegistryOwner provides this@MainActivity,
+                LocalOnBackPressedDispatcherOwner provides this@MainActivity,
+            ) {
+                ComicTagTheme(darkTheme = useDarkTheme) {
+                    ComicTagApp(viewModel = viewModel, activity = this@MainActivity)
+                }
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AppLocaleHelper.syncSystemLocaleManager(
+            applicationContext,
+            viewModel.uiState.value.settings.appLanguage,
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -116,9 +168,8 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ComicTagApp(viewModel: MainViewModel) {
+private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
     val context = LocalContext.current
-    val activity = context as? Activity
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showExitConfirm by remember { mutableStateOf(false) }
@@ -324,7 +375,7 @@ private fun ComicTagApp(viewModel: MainViewModel) {
                     onUpdateSettings = { viewModel.updateSettings(it) },
                     onChangeLanguage = { languageCode ->
                         viewModel.updateAppLanguage(languageCode)
-                        AppLocaleHelper.applyLanguage(activity, context.applicationContext, languageCode)
+                        AppLocaleHelper.applyLanguage(context.applicationContext, languageCode)
                     },
                     onPickExternalFolder = {
                         openImportDialogAfterPick = false

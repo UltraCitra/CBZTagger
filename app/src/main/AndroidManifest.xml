@@ -12,6 +12,7 @@
         android:theme="@style/Theme.ComicTagMobile">
         <activity
             android:name=".MainActivity"
+            android:configChanges="locale|layoutDirection|uiMode"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
