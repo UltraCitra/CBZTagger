@@ -1,0 +1,25 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle book pages -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.35"
+        android:pathData="M39,71.5 L58.3,71.5 L58.3,78.5 L39,78.5 A3.5,3.5 0 0 1 39,71.5 Z M74.6,72.3 L74.6,78.5 L68.4,78.5 Z" />
+    <!-- Book cover with centered 'C' punched out as true negative space -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M38,26 L72.5,26 A2.5,2.5 0 0 1 75,28.5 L75,51.7 L58.3,68.4 L58.3,71.5 L39,71.5 A3.5,3.5 0 0 0 39,78.5 L75,78.5 L75,82 L39,82 A7,7 0 0 1 32,75 L32,32 A6,6 0 0 1 38,26 Z M63.93,39.42 A13.2,13.2 0 1 0 63.93,58.08 L60.12,54.27 A7.8,7.8 0 1 1 60.12,43.23 Z" />
+    <!-- Pencil tip: entire 90-degree isosceles triangle in unified softer tone -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.45"
+        android:pathData="M59.5,77.3 L59.5,68.9 L67.9,77.3 Z" />
+    <!-- Pencil barrel & cap -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M59.5,68.9 L73.3,55.1 L81.7,63.5 L67.9,77.3 Z M74.5,53.9 L77.3,51.1 L85.7,59.5 L82.9,62.3 Z" />
+</vector>
