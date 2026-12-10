@@ -57,9 +57,9 @@
   - **Batch Delete**: Delete selected CBZ files with a confirmation dialog.
 
 ### 5. Import External Image Folders to CBZ
-- Packs folders structured as `<configured path>/<folder name>/<image files>` into **`<folder name>.cbz`** in your current CBZ library folder (or any chosen destination folder).
+- Packs folders structured as `<configured path>/<folder name>/<image files>` (including nested chapter subfolders such as `<folder name>/<chapter>/<image files>`) into a single **`<folder name>.cbz`** while preserving internal subfolder structure.
 - Preserves original image filenames in natural sort order by default, with an optional **Renumber images sequentially (`000`, `001`, `002`…)** checkbox available in both Settings and the import dialog. Entries are packed as **uncompressed Store (`ZIP_STORED`)** for fast import before later metadata editing or recompression.
-- Includes any existing `ComicInfo.xml` found in the source folder, with an optional setting (off by default) to **delete original folders after successful import**.
+- Automatically places `ComicInfo.xml` at the CBZ root (if multiple exist across subfolders, promotes the most recently modified one and preserves the rest as `<folder>/ComicInfo.xml.bak`), with an optional setting (off by default) to **delete original folders after successful import**.
 
 ---
 
