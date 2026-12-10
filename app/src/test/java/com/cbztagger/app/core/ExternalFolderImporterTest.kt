@@ -149,4 +149,40 @@ class ExternalFolderImporterTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun planImageEntriesPreservesNestedChapterSubfolderStructure() {
+        val rawPaths = listOf(
+            "2장/002.jpg",
+            "1장/010.jpg",
+            "1장/001.jpg",
+            "2장/001.jpg",
+            "10장/001.png",
+            "1장/ComicInfo.xml",
+        )
+
+        val preserved = ExternalFolderImporter.planImageEntries(rawPaths, sequentialRename = false) { it }
+        assertEquals(
+            listOf(
+                "1장/001.jpg",
+                "1장/010.jpg",
+                "2장/001.jpg",
+                "2장/002.jpg",
+                "10장/001.png",
+            ),
+            preserved.map { it.targetEntryName },
+        )
+
+        val sequential = ExternalFolderImporter.planImageEntries(rawPaths, sequentialRename = true) { it }
+        assertEquals(
+            listOf(
+                "1장/000.jpg",
+                "1장/001.jpg",
+                "2장/000.jpg",
+                "2장/001.jpg",
+                "10장/000.png",
+            ),
+            sequential.map { it.targetEntryName },
+        )
+    }
 }

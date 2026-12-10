@@ -185,8 +185,36 @@ class SafCbzRepository(private val context: Context) {
         }
     }
 
+    private data class RelativeChildDoc(
+        val doc: SafChildDoc,
+        val relativePath: String,
+    )
+
+    private fun collectFilesRecursively(
+        treeUri: Uri,
+        dirDocId: String,
+        prefix: String = "",
+        depth: Int = 0,
+        visitedDocIds: MutableSet<String> = mutableSetOf(),
+    ): List<RelativeChildDoc> {
+        if (depth > 16 || !visitedDocIds.add(dirDocId)) return emptyList()
+        val result = mutableListOf<RelativeChildDoc>()
+        val children = queryChildren(treeUri, dirDocId)
+        for (child in children) {
+            if (child.name.startsWith(".")) continue
+            if (child.isDirectory) {
+                val nextPrefix = if (prefix.isEmpty()) "${child.name}/" else "$prefix${child.name}/"
+                result += collectFilesRecursively(treeUri, child.docId, nextPrefix, depth + 1, visitedDocIds)
+            } else {
+                result += RelativeChildDoc(child, "$prefix${child.name}")
+            }
+        }
+        return result
+    }
+
     /**
-     * Scans `<configured_path>/<folder_name>/<image_files>` via fast `DocumentsContract` queries.
+     * Scans `<configured_path>/<folder_name>/.../<image_files>` via fast `DocumentsContract` queries,
+     * preserving any nested chapter subfolders inside each `<folder_name>.cbz`.
      * Falls back to treating `<configured_path>` itself as a single folder if it directly
      * contains images and has no image-bearing child directories.
      */
@@ -197,12 +225,12 @@ class SafCbzRepository(private val context: Context) {
         val candidates = mutableListOf<ExternalFolderCandidate>()
         for (child in rootChildren) {
             if (!child.isDirectory || child.name.startsWith(".")) continue
-            val subFiles = queryChildren(treeUri, child.docId)
+            val subFiles = collectFilesRecursively(treeUri, child.docId)
             var imgCount = 0
             var totalBytes = 0L
             var hasXml = false
-            for (f in subFiles) {
-                if (f.isDirectory) continue
+            for (rel in subFiles) {
+                val f = rel.doc
                 when {
                     ExternalFolderImporter.isSupportedImageFilename(f.name) -> {
                         imgCount++
@@ -282,15 +310,17 @@ class SafCbzRepository(private val context: Context) {
         sequentialRename: Boolean = false,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): CbzDocumentItem = withContext(Dispatchers.IO) {
-        val children = queryChildren(sourceTreeUri, candidate.folderDocId).filterNot { it.isDirectory }
-        val plannedImages = ExternalFolderImporter.planImageEntries(children, sequentialRename) { it.name }
+        val allFiles = collectFilesRecursively(sourceTreeUri, candidate.folderDocId)
+        val plannedImages = ExternalFolderImporter.planImageEntries(allFiles, sequentialRename) { it.relativePath }
         if (plannedImages.isEmpty()) {
             throw IllegalStateException(str(R.string.err_no_images_in_folder, candidate.folderName))
         }
 
-        val existingXmlDoc = children.firstOrNull { ExternalFolderImporter.isComicInfoFilename(it.name) }
-        val existingXmlBytes = existingXmlDoc?.let { xmlDoc ->
-            val xmlUri = DocumentsContract.buildDocumentUriUsingTree(sourceTreeUri, xmlDoc.docId)
+        val existingXmlDoc = allFiles.firstOrNull {
+            !it.relativePath.contains('/') && ExternalFolderImporter.isComicInfoFilename(it.doc.name)
+        } ?: allFiles.firstOrNull { ExternalFolderImporter.isComicInfoFilename(it.doc.name) }
+        val existingXmlBytes = existingXmlDoc?.let { xmlRel ->
+            val xmlUri = DocumentsContract.buildDocumentUriUsingTree(sourceTreeUri, xmlRel.doc.docId)
             runCatching {
                 context.contentResolver.openInputStream(xmlUri)?.use { it.readBytes() }
             }.getOrNull()
@@ -306,10 +336,10 @@ class SafCbzRepository(private val context: Context) {
                 comicInfoXmlBytes = existingXmlBytes,
                 outputFile = tempCbz,
                 scratchDir = context.cacheDir,
-                openStream = { childDoc ->
-                    val fileUri = DocumentsContract.buildDocumentUriUsingTree(sourceTreeUri, childDoc.docId)
+                openStream = { relDoc ->
+                    val fileUri = DocumentsContract.buildDocumentUriUsingTree(sourceTreeUri, relDoc.doc.docId)
                     context.contentResolver.openInputStream(fileUri)
-                        ?: throw IllegalStateException(str(R.string.err_cannot_read_image, childDoc.name))
+                        ?: throw IllegalStateException(str(R.string.err_cannot_read_image, relDoc.relativePath))
                 },
                 onProgress = onProgress,
             )

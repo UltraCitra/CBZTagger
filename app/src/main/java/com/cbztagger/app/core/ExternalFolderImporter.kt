@@ -62,29 +62,55 @@ object ExternalFolderImporter {
     }
 
     /**
-     * Collects all supported image files sorted in natural filename order.
+     * Collects all supported image files sorted in natural path order while preserving
+     * any relative subfolder structure (e.g. `1장/001.jpg`, `2장/001.jpg`).
      * When [sequentialRename] is true, renames entries sequentially starting at `000`
-     * (`000.ext`, `001.ext`, `002.ext`, ...) while preserving original file extensions.
-     * Otherwise preserves original filenames and prevents case-insensitive duplicates.
+     * within each folder (`000.ext`, `1장/000.ext`, ...) while preserving file extensions.
+     * Otherwise preserves original filenames and relative paths and prevents case-insensitive duplicates.
      */
     fun <T> planImageEntries(
         items: List<T>,
         sequentialRename: Boolean = false,
         nameSelector: (T) -> String,
     ): List<PlannedImageEntry<T>> {
-        val filtered = items.mapNotNull { item ->
-            val name = nameSelector(item).substringAfterLast('/')
-            if (isSupportedImageFilename(name)) item to name else null
-        }.sortedWith(compareBy(NaturalOrderComparator) { it.second })
+        data class SourceEntry(
+            val item: T,
+            val dirPrefix: String,
+            val baseName: String,
+            val relativePath: String,
+        )
 
-        if (sequentialRename) {
-            val padWidth = maxOf(3, (filtered.size - 1).coerceAtLeast(0).toString().length)
-            return filtered.mapIndexed { index, (item, originalName) ->
-                val extWithDot = extractExtWithDot(originalName)
-                val target = String.format(Locale.US, "%0${padWidth}d%s", index, extWithDot)
-                PlannedImageEntry(item, originalName, target)
+        val filtered = items.mapNotNull { item ->
+            val (dirPrefix, baseName) = splitRelativePath(nameSelector(item))
+            if (isSupportedImageFilename(baseName)) {
+                SourceEntry(item, dirPrefix, baseName, "$dirPrefix$baseName")
+            } else {
+                null
             }
         }
+
+        if (sequentialRename) {
+            val planned = mutableListOf<PlannedImageEntry<T>>()
+            val groups = filtered.groupBy { it.dirPrefix }
+                .entries
+                .sortedWith(compareBy(NaturalOrderComparator) { it.key })
+
+            for ((dirPrefix, groupItems) in groups) {
+                val sortedGroup = groupItems.sortedWith(compareBy(NaturalOrderComparator) { it.baseName })
+                val padWidth = maxOf(3, (sortedGroup.size - 1).coerceAtLeast(0).toString().length)
+                sortedGroup.forEachIndexed { index, entry ->
+                    val extWithDot = extractExtWithDot(entry.baseName)
+                    val target = "$dirPrefix${String.format(Locale.US, "%0${padWidth}d%s", index, extWithDot)}"
+                    planned += PlannedImageEntry(entry.item, entry.relativePath, target)
+                }
+            }
+            return planned
+        }
+
+        val sorted = filtered.sortedWith(
+            compareBy<SourceEntry, String>(NaturalOrderComparator) { it.dirPrefix }
+                .thenBy(NaturalOrderComparator) { it.baseName },
+        )
 
         val usedLower = mutableSetOf(ComicInfoXml.FILENAME.lowercase(Locale.US))
         val planned = mutableListOf<PlannedImageEntry<T>>()
@@ -95,9 +121,11 @@ object ExternalFolderImporter {
                 usedLower += key
                 return desired
             }
+            val slashIdx = desired.lastIndexOf('/')
             val dotIdx = desired.lastIndexOf('.')
-            val stem = if (dotIdx > 0) desired.substring(0, dotIdx) else desired
-            val ext = if (dotIdx > 0) desired.substring(dotIdx) else ""
+            val hasExt = dotIdx > slashIdx + 1
+            val stem = if (hasExt) desired.substring(0, dotIdx) else desired
+            val ext = if (hasExt) desired.substring(dotIdx) else ""
             var counter = 1
             while (true) {
                 val candidate = "${stem}_${counter}$ext"
@@ -110,13 +138,23 @@ object ExternalFolderImporter {
             }
         }
 
-        for ((item, originalName) in filtered) {
-            val target = reserveEntryName(originalName)
-            planned += PlannedImageEntry(item, originalName, target)
+        for (entry in sorted) {
+            val target = reserveEntryName(entry.relativePath)
+            planned += PlannedImageEntry(entry.item, entry.relativePath, target)
         }
 
         planned.sortWith(compareBy(NaturalOrderComparator) { it.targetEntryName })
         return planned
+    }
+
+    private fun splitRelativePath(rawPath: String): Pair<String, String> {
+        val normalized = rawPath.replace('\\', '/').trim('/')
+        val slashIdx = normalized.lastIndexOf('/')
+        return if (slashIdx < 0) {
+            "" to normalized
+        } else {
+            normalized.substring(0, slashIdx + 1) to normalized.substring(slashIdx + 1)
+        }
     }
 
     private fun extractExtWithDot(filename: String): String {
