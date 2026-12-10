@@ -1,6 +1,12 @@
-# CBZTagger
+<p align="center">
+  <img src=".github/assets/app-icon.svg" width="88" height="88" alt="CBZTagger app icon" />
+</p>
 
-**English** | [한국어](README.ko.md)
+<h1 align="center">CBZTagger</h1>
+
+<p align="center">
+  <strong>English</strong> | <a href="README.ko.md">한국어</a>
+</p>
 
 **CBZTagger** is a fully offline Android app for editing **CBZ (ZIP) comic metadata (`ComicInfo.xml`)** and managing **ZIP compression**.
 
@@ -15,9 +21,9 @@
 
 ### 1. Completely Offline & Safe Local File Handling
 - **No `INTERNET` permission**: Operates strictly on local device storage with zero network access.
-- **Android SAF (Storage Access Framework)** support for opening folders and individual `.cbz` files.
+- **Android SAF (Storage Access Framework)** support for opening folders (with recursive subfolder scanning) and individual `.cbz` files.
 - **Preserves unsupported XML tags**: Any extra or custom tags in an existing `ComicInfo.xml` are preserved without loss when saving edits.
-- **English & Korean UI**: Defaults to English for non-Korean locales and supports switching between `System`, `한국어`, and `English` directly in Settings (with Android 13+ per-app language integration).
+- **English & Korean UI · App Theme**: Defaults to English for non-Korean locales and supports switching language (`System` / `한국어` / `English`, integrated with Android 13+ per-app language settings) and app theme (`System` / `Light` / `Dark`) live in Settings.
 
 ### 2. Metadata (`ComicInfo.xml`) Editing
 - **Basic Info**: Series, Number, Count, Volume, Title, Publisher/Imprint, Release Date (Year/Month/Day), Genre, Language ISO, Reading Direction (`Manga`), Black & White, Summary, and Notes.
@@ -30,7 +36,7 @@
 ### 3. Page Management, Bookmarks & Preview
 - **Page Attributes**: Individually or batch assign `FrontCover`, `InnerCover`, `Story`, `BackCover`, `Advertisement`, `DoublePage`, and more.
   - Batch edit mode with multi-select checkboxes, start–end range selection, and one-tap filling of untyped pages as `Story`.
-  - Fast vertical scrollbar with live page indicator (`#page / total`) for quick navigation in long page lists.
+  - Fast vertical scrollbar with live page indicator (`#page / total`) and bookmark location marker dots for quick navigation in long page lists.
 - **Bookmarks**:
   - Long-press any page to add, edit, or delete a bookmark.
   - Manage multiple page bookmarks at once from the top `Bookmarks` dialog.
@@ -42,12 +48,13 @@
 ### 4. ZIP Compression Control & Batch Tools
 - **Compression Modes**:
   - **`Keep Original`**: Preserves existing image compression methods and quickly updates only `ComicInfo.xml`.
-  - **`Compress (0–9)`**: Choose from `0` (Store / uncompressed) up to `9` (maximum Deflate compression).
+  - **`Compress (0–9)`**: Choose from `0` (Store / uncompressed) up to `9` (maximum Deflate compression). Compressible formats (JPG/PNG/BMP and `ComicInfo.xml`) are compressed while Deflate-inefficient image formats (`WebP`, `GIF`, `AVIF`, `HEIC`, `JXL`, etc.) are automatically stored uncompressed (`Store`).
 - **Library Multi-Select Batch Operations** (long-press any item):
   - **Batch Compress**: Recompress selected CBZ archives at a chosen compression level (`0–9`).
   - **Batch Edit Tags**: Apply Series, Publisher, Genre, Author, Year, Language, and Reading Direction across multiple files.
   - **Batch Parse Filenames**: Extract metadata from filenames and save automatically.
-  - **Batch Rename**: Template-based renaming (`{series}`, `{issue}`, `{volume}`, `{year}`, `{title}`, `{publisher}`), issue 0-padding, empty bracket/space cleanup, optional `{title}` fallback for one-shots (no `Series`), and expandable rename preview.
+  - **Batch Rename**: Template-based renaming (`{series}`, `{issue}`, `{volume}`, `{year}`, `{title}`, `{publisher}`, `{penciller}`, `{writer}`), issue 0-padding, empty bracket/space cleanup, optional `{title}` fallback for one-shots (no `Series`), and expandable rename preview.
+  - **Batch Delete**: Delete selected CBZ files with a confirmation dialog.
 
 ### 5. Import External Image Folders to CBZ
 - Packs folders structured as `<configured path>/<folder name>/<image files>` into **`<folder name>.cbz`** in your current CBZ library folder (or any chosen destination folder).
@@ -103,7 +110,8 @@
 app/src/main/java/com/cbztagger/app/
 ├── MainActivity.kt               # Entry point, SAF launchers, back/unsaved dialogs, screen transitions
 ├── core/                         # Android-free pure Kotlin core logic (JUnit tested)
-│   ├── CbzArchive.kt             # CBZ reader/writer and ZIP compression (Keep Original / 0–9)
+│   ├── CbzArchive.kt             # CBZ reader/writer and smart ZIP compression (Keep Original / 0–9)
+│   ├── CbzFolderScanner.kt       # Recursive CBZ subfolder scanner and natural filename sorting
 │   ├── ComicInfo.kt              # ComicInfo.xml data model, author formatting, and batch patch
 │   ├── ComicInfoXml.kt           # ComicInfo.xml parser/serializer (preserves unknown tags)
 │   ├── ExternalFolderImporter.kt # External image folder → Store <folder>.cbz packager

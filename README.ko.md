@@ -1,6 +1,12 @@
-# CBZTagger
+<p align="center">
+  <img src=".github/assets/app-icon.svg" width="88" height="88" alt="CBZTagger 앱 아이콘" />
+</p>
 
-[English](README.md) | **한국어**
+<h1 align="center">CBZTagger</h1>
+
+<p align="center">
+  <a href="README.md">English</a> | <strong>한국어</strong>
+</p>
 
 **CBZTagger**는 안드로이드에서 완전 오프라인으로 동작하는 **CBZ(ZIP) 전용 만화 메타데이터(`ComicInfo.xml`) 편집 및 ZIP 압축 관리 앱**입니다.
 
@@ -15,9 +21,9 @@
 
 ### 1. 완전 오프라인 · 안전한 로컬 파일 처리
 - **`INTERNET` 권한 없음**: 네트워크 연결 없이 기기 내부 저장소에서만 동작합니다.
-- **Android SAF(Storage Access Framework)** 기반 폴더 및 개별 `.cbz` 파일 열기 지원.
+- **Android SAF(Storage Access Framework)** 기반 폴더(내부 하위 폴더 재귀 스캔 포함) 및 개별 `.cbz` 파일 열기 지원.
 - 기존 `ComicInfo.xml`에 포함된 앱 미지원 확장 태그도 수정 시 손실 없이 보존합니다.
-- **한국어 · 영어 다국어 지원**: 설정에서 `시스템 기본` / `한국어` / `English`를 즉시 전환할 수 있으며 Android 13+ 앱별 언어 설정과도 연동됩니다.
+- **한국어 · 영어 다국어 및 앱 테마 지원**: 설정에서 언어(`시스템 기본` / `한국어` / `English`, Android 13+ 앱별 언어 연동)와 앱 테마(`시스템 기본` / `라이트` / `다크`)를 실시간으로 전환할 수 있습니다.
 
 ### 2. 메타데이터 (`ComicInfo.xml`) 편집
 - **기본 정보**: 시리즈(`Series`), 번호(`Number`), 전체(`Count`), 볼륨(`Volume`), 제목(`Title`), 출판사/임프린트, 발행일(연/월/일), 장르, 언어 코드, 읽기 방향(`Manga`), 흑백 여부, 줄거리(`Summary`), 메모(`Notes`).
@@ -30,7 +36,7 @@
 ### 3. 페이지 관리 · 북마크 · 미리보기
 - **페이지 속성 편집**: `FrontCover`, `InnerCover`, `Story`, `BackCover`, `Advertisement`, `DoublePage` 등 개별 및 일괄 지정.
   - 일괄 속성 편집 모드: 다중 체크박스 선택, 시작~끝 범위 선택, 빈 페이지 일괄 `Story` 지정.
-  - 우측 빠른 이동 스크롤바 및 현재 페이지 표시(`#페이지 / 전체`) 지원.
+  - 우측 빠른 이동 스크롤바에 현재 페이지 표시(`#페이지 / 전체`)와 북마크 위치 표시(점)를 지원합니다.
 - **북마크 관리**:
   - 개별 페이지 길게 누르기로 북마크 추가·수정·삭제.
   - 상단 `북마크 지정` 창에서 여러 페이지 북마크 일괄 관리.
@@ -42,12 +48,13 @@
 ### 4. ZIP 압축 단계 제어 및 일괄 작업
 - **압축 단계 설정**:
   - **`기존 유지`**: 기존 이미지 압축 방식을 그대로 두고 `ComicInfo.xml`만 빠르게 갱신.
-  - **`0 ~ 9` 단계**: `0`(무압축 보관 / Store) ~ `9`(Deflate 최대 압축) 선택 가능.
+  - **`0 ~ 9` 단계**: `0`(무압축 보관 / Store) ~ `9`(Deflate 최대 압축) 선택 가능. 재압축 시 JPG/PNG/BMP와 `ComicInfo.xml`만 압축하고, WebP·GIF·AVIF·HEIC·JXL 등 압축 효율이 낮은 이미지 확장자는 자동으로 무압축(`Store`) 저장합니다.
 - **라이브러리 다중 선택 일괄 작업** (항목 길게 누르기):
   - **일괄 압축**: 선택한 여러 CBZ를 지정한 압축 단계(0~9)로 일괄 재압축.
   - **일괄 태그 편집**: 시리즈·출판사·장르·작가·연도·언어·읽기 방향 일괄 적용.
   - **일괄 파일명 파싱**: 파일명에서 메타데이터 추출 후 저장.
-  - **일괄 리네임**: 템플릿(`{series}`, `{issue}`, `{volume}`, `{year}`, `{title}` 등), 0-패딩, 빈 괄호 정리, 단권(`Series` 없음) 시 `{title}` 사용 옵션 및 접기/펼치기 미리보기 지원.
+  - **일괄 리네임**: 템플릿(`{series}`, `{issue}`, `{volume}`, `{year}`, `{title}`, `{publisher}`, `{penciller}`, `{writer}`), 0-패딩, 빈 괄호 정리, 단권(`Series` 없음) 시 `{title}` 사용 옵션 및 접기/펼치기 미리보기 지원.
+  - **일괄 파일 삭제**: 선택한 여러 CBZ 파일을 확인 팝업 후 일괄 삭제.
 
 ### 5. 외부 이미지 폴더 → CBZ 불러오기
 - `<설정된 외부 경로>/<폴더명>/<이미지 파일들>` 구조의 폴더를 **`<폴더명>.cbz`** 로 묶어 현재 CBZ 작업 폴더(또는 지정 폴더)로 가져옵니다.
@@ -103,7 +110,8 @@
 app/src/main/java/com/cbztagger/app/
 ├── MainActivity.kt               # 진입점, SAF 런처, 뒤로가기/이탈 확인, 화면 전환 애니메이션
 ├── core/                         # Android 비의존 순수 Kotlin 코어 로직 (JUnit 테스트 대상)
-│   ├── CbzArchive.kt             # CBZ 읽기/쓰기 및 ZIP 압축 단계(기존 유지 / 0~9) 재압축
+│   ├── CbzArchive.kt             # CBZ 읽기/쓰기 및 스마트 ZIP 압축(기존 유지 / 0~9) 재압축
+│   ├── CbzFolderScanner.kt       # 하위 폴더 재귀 CBZ 탐색 및 자연 정렬
 │   ├── ComicInfo.kt              # ComicInfo.xml 데이터 모델 및 일괄 패치
 │   ├── ComicInfoXml.kt           # ComicInfo.xml 파서·직렬화 (미지원 태그 보존)
 │   ├── ExternalFolderImporter.kt # 외부 이미지 폴더 → 무압축(Store) <폴더명>.cbz 패키징
