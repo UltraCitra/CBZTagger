@@ -238,9 +238,14 @@
     <string name="settings_rename_template_help">Available: {series}, {issue}, {volume}, {year}, {title}, {publisher}, {penciller}, {writer}</string>
     <string name="settings_rename_padding_label">Issue 0-padding</string>
     <string name="settings_rename_cleanup">Clean empty brackets &amp; spaces</string>
+    <string name="settings_theme_language_title">Theme &amp; Language</string>
     <string name="settings_language_title">Language</string>
     <string name="settings_language_desc">Choose the display language for the app.</string>
     <string name="settings_language_system">System</string>
+    <string name="settings_theme_title">App Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
     <string name="settings_about_title">About</string>
     <string name="settings_license_cd">View MIT License</string>
     <string name="settings_oss_license_cd">View open source licenses</string>

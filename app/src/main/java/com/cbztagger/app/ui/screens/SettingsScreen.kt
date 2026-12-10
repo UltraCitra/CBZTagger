@@ -22,23 +22,25 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -61,6 +63,7 @@ import com.cbztagger.app.R
 import com.cbztagger.app.core.FileRenamer
 import com.cbztagger.app.data.AppLanguage
 import com.cbztagger.app.data.AppSettings
+import com.cbztagger.app.data.AppTheme
 import com.cbztagger.app.ui.components.ZipCompressionControl
 import com.cbztagger.app.ui.components.localizedRenamePresetLabel
 
@@ -405,45 +408,63 @@ fun SettingsScreen(
             }
 
             Card(modifier = Modifier.fillMaxWidth()) {
+                val languageOptions = listOf(
+                    AppLanguage.SYSTEM to stringResource(R.string.settings_language_system),
+                    AppLanguage.KOREAN to "한국어",
+                    AppLanguage.ENGLISH to "English",
+                )
+                val themeOptions = listOf(
+                    AppTheme.SYSTEM to stringResource(R.string.settings_theme_system),
+                    AppTheme.LIGHT to stringResource(R.string.settings_theme_light),
+                    AppTheme.DARK to stringResource(R.string.settings_theme_dark),
+                )
+                val languageLabel = languageOptions.firstOrNull { it.first == settings.appLanguage }?.second
+                    ?: stringResource(R.string.settings_language_system)
+                val themeLabel = themeOptions.firstOrNull { it.first == settings.appTheme }?.second
+                    ?: stringResource(R.string.settings_theme_system)
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.settings_language_title),
+                        text = stringResource(R.string.settings_theme_language_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
-                    Text(
-                        text = stringResource(R.string.settings_language_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    val languageOptions = listOf(
-                        AppLanguage.SYSTEM to stringResource(R.string.settings_language_system),
-                        AppLanguage.KOREAN to "한국어",
-                        AppLanguage.ENGLISH to "English",
-                    )
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        languageOptions.forEachIndexed { index, (code, label) ->
-                            SegmentedButton(
-                                selected = settings.appLanguage == code,
-                                onClick = {
-                                    if (settings.appLanguage != code) {
-                                        onChangeLanguage(code)
-                                    }
-                                },
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = languageOptions.size),
-                                modifier = Modifier.height(40.dp),
-                            ) {
-                                Text(
-                                    text = label,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        SettingsDropdownSelector(
+                            label = stringResource(R.string.settings_theme_title),
+                            selectedText = themeLabel,
+                            options = themeOptions.map { it.first },
+                            optionLabel = { mode ->
+                                themeOptions.firstOrNull { it.first == mode }?.second.orEmpty()
+                            },
+                            selectedOption = settings.appTheme,
+                            onSelect = { mode ->
+                                if (settings.appTheme != mode) {
+                                    onUpdateSettings(settings.copy(appTheme = mode))
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        SettingsDropdownSelector(
+                            label = stringResource(R.string.settings_language_title),
+                            selectedText = languageLabel,
+                            options = languageOptions.map { it.first },
+                            optionLabel = { code ->
+                                languageOptions.firstOrNull { it.first == code }?.second.orEmpty()
+                            },
+                            selectedOption = settings.appLanguage,
+                            onSelect = { code ->
+                                if (settings.appLanguage != code) {
+                                    onChangeLanguage(code)
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
@@ -619,6 +640,97 @@ fun SettingsScreen(
                 }
             },
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> SettingsDropdownSelector(
+    label: String,
+    selectedText: String,
+    options: List<T>,
+    optionLabel: (T) -> String,
+    selectedOption: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = !expanded },
+        modifier = modifier,
+    ) {
+        Surface(
+            color = colors.surfaceContainerLow,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                .fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = selectedText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+            }
+        }
+
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = colors.surfaceContainerHigh,
+        ) {
+            options.forEach { option ->
+                val isSelected = option == selectedOption
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = optionLabel(option),
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) colors.primary else colors.onSurface,
+                        )
+                    },
+                    trailingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = colors.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(option)
+                    },
+                )
+            }
+        }
     }
 }
 

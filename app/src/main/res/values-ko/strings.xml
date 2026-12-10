@@ -238,9 +238,14 @@
     <string name="settings_rename_template_help">사용 가능: {series}, {issue}, {volume}, {year}, {title}, {publisher}, {penciller}, {writer}</string>
     <string name="settings_rename_padding_label">권수 0-패딩</string>
     <string name="settings_rename_cleanup">빈 괄호·공백 자동 정리</string>
-    <string name="settings_language_title">언어 (Language)</string>
+    <string name="settings_theme_language_title">테마 및 언어</string>
+    <string name="settings_language_title">언어</string>
     <string name="settings_language_desc">앱 표시 언어를 선택합니다.</string>
     <string name="settings_language_system">시스템 기본</string>
+    <string name="settings_theme_title">앱 테마</string>
+    <string name="settings_theme_system">시스템 기본</string>
+    <string name="settings_theme_light">라이트</string>
+    <string name="settings_theme_dark">다크</string>
     <string name="settings_about_title">앱 정보</string>
     <string name="settings_license_cd">MIT 라이선스 보기</string>
     <string name="settings_oss_license_cd">오픈소스 라이선스 보기</string>

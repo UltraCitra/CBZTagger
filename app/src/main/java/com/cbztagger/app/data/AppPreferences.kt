@@ -3,6 +3,19 @@ package com.cbztagger.app.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.cbztagger.app.core.FileRenamer
+import java.util.Locale
+
+object AppTheme {
+    const val SYSTEM = "system"
+    const val LIGHT = "light"
+    const val DARK = "dark"
+
+    fun normalize(raw: String?): String = when (raw?.lowercase(Locale.US)) {
+        LIGHT -> LIGHT
+        DARK -> DARK
+        else -> SYSTEM
+    }
+}
 
 data class AppSettings(
     val zipCompressionLevel: Int = -1,
@@ -20,6 +33,7 @@ data class AppSettings(
     val showPageListThumbnails: Boolean = false,
     val previewFollowMangaDirection: Boolean = true,
     val appLanguage: String = AppLanguage.SYSTEM,
+    val appTheme: String = AppTheme.SYSTEM,
 )
 
 class AppPreferences(context: Context) {
@@ -46,6 +60,7 @@ class AppPreferences(context: Context) {
             showPageListThumbnails = prefs.getBoolean(KEY_SHOW_PAGE_LIST_THUMBNAILS, false),
             previewFollowMangaDirection = prefs.getBoolean(KEY_PREVIEW_FOLLOW_MANGA_DIR, true),
             appLanguage = AppLanguage.normalize(prefs.getString(KEY_APP_LANGUAGE, AppLanguage.SYSTEM)),
+            appTheme = AppTheme.normalize(prefs.getString(KEY_APP_THEME, AppTheme.SYSTEM)),
         )
     }
 
@@ -73,12 +88,14 @@ class AppPreferences(context: Context) {
             .putBoolean(KEY_SHOW_PAGE_LIST_THUMBNAILS, settings.showPageListThumbnails)
             .putBoolean(KEY_PREVIEW_FOLLOW_MANGA_DIR, settings.previewFollowMangaDirection)
             .putString(KEY_APP_LANGUAGE, AppLanguage.normalize(settings.appLanguage))
+            .putString(KEY_APP_THEME, AppTheme.normalize(settings.appTheme))
             .commit()
     }
 
     companion object {
         const val PREFS_NAME = "comictag_mobile_prefs"
         const val KEY_APP_LANGUAGE = "app_language"
+        const val KEY_APP_THEME = "app_theme"
         private const val KEY_ZIP_LEVEL = "zip_compression_level"
         private const val KEY_LAST_SLIDER_LEVEL = "last_compression_slider_level"
         private const val KEY_LAST_BATCH_COMPRESS_LEVEL = "last_batch_compress_level"
