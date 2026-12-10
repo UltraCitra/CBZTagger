@@ -243,6 +243,9 @@
     <string name="settings_language_system">시스템 기본</string>
     <string name="settings_about_title">앱 정보</string>
     <string name="settings_license_cd">MIT 라이선스 보기</string>
+    <string name="settings_oss_license_cd">오픈소스 라이선스 보기</string>
+    <string name="settings_oss_license_title">오픈소스 라이선스</string>
+    <string name="settings_oss_license_subtitle">Kotlin, Coroutines, AndroidX, Jetpack Compose 외</string>
     <string name="settings_about_desc">만화 CBZ 파일의 메타데이터(ComicInfo.xml)를 오프라인에서 간편하게 편집하고 관리하는 앱입니다.\n• 인터넷 연결 없이 기기 내에서만 안전하게 동작\n• 태그·페이지 속성·북마크 편집 및 미리보기 지원\n• 외부 이미지 폴더를 CBZ로 묶어 불러오기\n• ZIP 압축 단계 설정 및 일괄 태그·리네임·재압축 지원</string>
 
     <!-- Core enum / summary labels -->

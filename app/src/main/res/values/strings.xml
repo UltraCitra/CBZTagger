@@ -243,6 +243,9 @@
     <string name="settings_language_system">System</string>
     <string name="settings_about_title">About</string>
     <string name="settings_license_cd">View MIT License</string>
+    <string name="settings_oss_license_cd">View open source licenses</string>
+    <string name="settings_oss_license_title">Open Source Licenses</string>
+    <string name="settings_oss_license_subtitle">Kotlin, Coroutines, AndroidX, Jetpack Compose, and more</string>
     <string name="settings_about_desc">An offline Android app to edit and manage comic CBZ metadata (ComicInfo.xml).\n• Works completely offline with no internet permission\n• Edit tags, page attributes, bookmarks, and preview pages\n• Import external image folders into CBZ archives\n• Configurable ZIP compression levels and batch tag/rename/recompress tools</string>
 
     <!-- Core enum / summary labels -->
