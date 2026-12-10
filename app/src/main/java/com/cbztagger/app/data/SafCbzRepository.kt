@@ -62,6 +62,7 @@ private data class SafChildDoc(
     val name: String,
     val mimeType: String,
     val sizeBytes: Long,
+    val lastModified: Long = 0L,
 ) {
     val isDirectory: Boolean get() = mimeType == DocumentsContract.Document.MIME_TYPE_DIR
 }
@@ -316,10 +317,12 @@ class SafCbzRepository(private val context: Context) {
             throw IllegalStateException(str(R.string.err_no_images_in_folder, candidate.folderName))
         }
 
-        val existingXmlDoc = allFiles.firstOrNull {
-            !it.relativePath.contains('/') && ExternalFolderImporter.isComicInfoFilename(it.doc.name)
-        } ?: allFiles.firstOrNull { ExternalFolderImporter.isComicInfoFilename(it.doc.name) }
-        val existingXmlBytes = existingXmlDoc?.let { xmlRel ->
+        val xmlSelection = ExternalFolderImporter.planComicInfoEntries(
+            items = allFiles,
+            pathSelector = { it.relativePath },
+            lastModifiedSelector = { it.doc.lastModified },
+        )
+        val existingXmlBytes = xmlSelection.primaryXml?.let { xmlRel ->
             val xmlUri = DocumentsContract.buildDocumentUriUsingTree(sourceTreeUri, xmlRel.doc.docId)
             runCatching {
                 context.contentResolver.openInputStream(xmlUri)?.use { it.readBytes() }
@@ -342,6 +345,7 @@ class SafCbzRepository(private val context: Context) {
                         ?: throw IllegalStateException(str(R.string.err_cannot_read_image, relDoc.relativePath))
                 },
                 onProgress = onProgress,
+                extraEntries = xmlSelection.backupEntries,
             )
 
             val createdUri = createCbzDocument(destTreeUri, targetFileName)
@@ -521,6 +525,7 @@ class SafCbzRepository(private val context: Context) {
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
             DocumentsContract.Document.COLUMN_MIME_TYPE,
             DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
         )
         val result = mutableListOf<SafChildDoc>()
         context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
@@ -528,13 +533,15 @@ class SafCbzRepository(private val context: Context) {
             val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
             val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
             val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+            val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
             while (cursor.moveToNext()) {
                 val docId = if (idIdx >= 0) cursor.getString(idIdx) else null
                 val name = if (nameIdx >= 0) cursor.getString(nameIdx) else null
                 val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) else ""
                 val size = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else 0L
+                val lastMod = if (modIdx >= 0 && !cursor.isNull(modIdx)) cursor.getLong(modIdx) else 0L
                 if (!docId.isNullOrBlank() && !name.isNullOrBlank()) {
-                    result += SafChildDoc(docId, name, mime.orEmpty(), size)
+                    result += SafChildDoc(docId, name, mime.orEmpty(), size, lastMod)
                 }
             }
         }

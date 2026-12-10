@@ -16,6 +16,11 @@ data class PlannedImageEntry<T>(
     val targetEntryName: String,
 )
 
+data class PlannedComicInfoSelection<T>(
+    val primaryXml: T?,
+    val backupEntries: List<PlannedImageEntry<T>>,
+)
+
 /**
  * Pure-Kotlin helper for importing `<path>/<folder_name>/<image_files>` into
  * `<folder_name>.cbz` archives:
@@ -157,6 +162,63 @@ object ExternalFolderImporter {
         }
     }
 
+    /**
+     * Selects the active `ComicInfo.xml` among all discovered `ComicInfo.xml` files in a comic folder
+     * (including nested chapter subfolders):
+     * - Promotes the one with the latest [lastModifiedSelector] timestamp to CBZ root (`ComicInfo.xml`).
+     *   Ties prefer an already root-level `ComicInfo.xml`, then natural path order.
+     * - Preserves all remaining `ComicInfo.xml` files in their original subfolders renamed with `.bak`
+     *   (e.g. `1장/ComicInfo.xml.bak`) so no metadata is lost while preventing parsers from loading them.
+     */
+    fun <T> planComicInfoEntries(
+        items: List<T>,
+        pathSelector: (T) -> String,
+        lastModifiedSelector: (T) -> Long,
+    ): PlannedComicInfoSelection<T> {
+        data class XmlCandidate(
+            val item: T,
+            val dirPrefix: String,
+            val baseName: String,
+            val relativePath: String,
+            val lastModified: Long,
+        )
+
+        val xmlCandidates = items.mapNotNull { item ->
+            val (dirPrefix, baseName) = splitRelativePath(pathSelector(item))
+            if (isComicInfoFilename(baseName)) {
+                XmlCandidate(item, dirPrefix, baseName, "$dirPrefix$baseName", lastModifiedSelector(item))
+            } else {
+                null
+            }
+        }
+        if (xmlCandidates.isEmpty()) {
+            return PlannedComicInfoSelection(null, emptyList())
+        }
+
+        val sorted = xmlCandidates.sortedWith(
+            compareByDescending<XmlCandidate> { it.lastModified }
+                .thenBy { if (it.dirPrefix.isEmpty()) 0 else 1 }
+                .thenBy(NaturalOrderComparator) { it.relativePath },
+        )
+        val primary = sorted.first()
+        val others = sorted.drop(1).sortedWith(compareBy(NaturalOrderComparator) { it.relativePath })
+
+        val usedLower = mutableSetOf(ComicInfoXml.FILENAME.lowercase(Locale.US))
+        val backups = others.map { candidate ->
+            val baseTarget = "${candidate.dirPrefix}${ComicInfoXml.FILENAME}.bak"
+            var target = baseTarget
+            var counter = 1
+            while (target.lowercase(Locale.US) in usedLower) {
+                target = "${candidate.dirPrefix}ComicInfo_${counter}.xml.bak"
+                counter++
+            }
+            usedLower += target.lowercase(Locale.US)
+            PlannedImageEntry(candidate.item, candidate.relativePath, target)
+        }
+
+        return PlannedComicInfoSelection(primary.item, backups)
+    }
+
     private fun extractExtWithDot(filename: String): String {
         val dotIdx = filename.lastIndexOf('.')
         return if (dotIdx >= 0) filename.substring(dotIdx) else ""
@@ -174,16 +236,18 @@ object ExternalFolderImporter {
         scratchDir: File,
         openStream: (T) -> InputStream,
         onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> },
+        extraEntries: List<PlannedImageEntry<T>> = emptyList(),
     ): Long {
         val scratchFile = File.createTempFile("import_entry_", ".tmp", scratchDir)
         val hasXml = comicInfoXmlBytes != null && comicInfoXmlBytes.isNotEmpty()
-        val totalSteps = entries.size + if (hasXml) 1 else 0
+        val allFileEntries = if (extraEntries.isEmpty()) entries else entries + extraEntries
+        val totalSteps = allFileEntries.size + if (hasXml) 1 else 0
         var processed = 0
         val buffer = ByteArray(64 * 1024)
 
         try {
             ZipOutputStream(BufferedOutputStream(FileOutputStream(outputFile), 64 * 1024)).use { zout ->
-                for (planned in entries) {
+                for (planned in allFileEntries) {
                     processed++
                     onProgress(processed, totalSteps)
 

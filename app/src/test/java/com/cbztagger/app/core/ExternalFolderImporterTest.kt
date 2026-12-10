@@ -185,4 +185,56 @@ class ExternalFolderImporterTest {
             sequential.map { it.targetEntryName },
         )
     }
+
+    @Test
+    fun planComicInfoEntriesPromotesLatestAndBacksUpOthers() {
+        data class FakeXml(val path: String, val mtime: Long, val bytes: ByteArray)
+
+        val tempDir = Files.createTempDirectory("external_multi_xml_test").toFile()
+        try {
+            val ch1Xml = FakeXml("1장/ComicInfo.xml", 1000L, ComicInfoXml.serialize(ComicInfo(series = "구버전1")))
+            val rootXml = FakeXml("ComicInfo.xml", 2000L, ComicInfoXml.serialize(ComicInfo(series = "루트구버전")))
+            val ch2Xml = FakeXml("2장/ComicInfo.xml", 3000L, ComicInfoXml.serialize(ComicInfo(series = "최신버전")))
+            val img = FakeXml("1장/001.jpg", 1500L, "img-data".repeat(20).toByteArray())
+
+            val all = listOf(ch1Xml, rootXml, ch2Xml, img)
+            val xmlSelection = ExternalFolderImporter.planComicInfoEntries(
+                items = all,
+                pathSelector = { it.path },
+                lastModifiedSelector = { it.mtime },
+            )
+
+            assertEquals(ch2Xml, xmlSelection.primaryXml)
+            assertEquals(
+                listOf("1장/ComicInfo.xml.bak", "ComicInfo.xml.bak"),
+                xmlSelection.backupEntries.map { it.targetEntryName },
+            )
+
+            val plannedImages = ExternalFolderImporter.planImageEntries(all) { it.path }
+            val cbzFile = File(tempDir, "MultiXmlComic.cbz")
+            ExternalFolderImporter.packEntriesToStoredCbz(
+                entries = plannedImages,
+                comicInfoXmlBytes = xmlSelection.primaryXml!!.bytes,
+                outputFile = cbzFile,
+                scratchDir = tempDir,
+                openStream = { it.bytes.inputStream() },
+                extraEntries = xmlSelection.backupEntries,
+            )
+
+            ZipFile(cbzFile).use { zf ->
+                val names = zf.entries().toList().map { it.name }
+                assertEquals(
+                    listOf("1장/001.jpg", "1장/ComicInfo.xml.bak", "ComicInfo.xml.bak", "ComicInfo.xml"),
+                    names,
+                )
+            }
+
+            val summary = CbzArchive.inspect(cbzFile)
+            assertTrue(summary.hasComicInfo)
+            assertEquals("최신버전", summary.comicInfo.series)
+            assertEquals(listOf("1장/001.jpg"), summary.pageNames)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }
