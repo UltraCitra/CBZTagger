@@ -212,14 +212,14 @@
     <string name="zip_mode_keep">기존 유지</string>
     <string name="zip_mode_compress">압축</string>
     <string name="zip_keep_desc">기존 이미지의 압축 방식을 그대로 유지하고 ComicInfo.xml 태그만 빠르게 갱신합니다.</string>
-    <string name="zip_slider_desc">0은 무압축(Store)으로 로딩이 가장 빠르며, 1~9는 Deflate 압축으로 단계가 높을수록 압축률이 높아지는 대신 저장 시간이 길어집니다. (기본 권장: 6 · WebP·GIF 등 압축 비효율 확장자는 자동 무압축)</string>
+    <string name="zip_slider_desc">0은 무압축(Store)으로 로딩이 가장 빠르며, 1~9는 Deflate 압축으로 단계가 높을수록 압축률이 높아지는 대신 저장 시간이 길어집니다.\n(WebP·GIF 등 압축 비효율 확장자는 자동 무압축)</string>
 
     <!-- SettingsScreen -->
     <string name="settings_title">설정</string>
     <string name="settings_zip_title">기본 ZIP 압축 단계 (태그 저장 시)</string>
     <string name="settings_zip_desc">태그를 저장할 때 적용할 기본 ZIP 압축 옵션입니다. 설정은 앱을 종료해도 자동으로 유지됩니다.</string>
     <string name="settings_external_title">외부 파일 불러오기 경로</string>
-    <string name="settings_external_desc">설정된 경로/폴더명/이미지 파일들 구조의 폴더를 폴더명.cbz(무압축 보관)로 불러옵니다.</string>
+    <string name="settings_external_desc">&lt;설정된 경로&gt;/&lt;폴더명&gt;/&lt;이미지 파일들&gt; 구조의 폴더를 &lt;폴더명&gt;.cbz(무압축 보관)로 불러옵니다.</string>
     <string name="settings_external_current">현재 경로: %1$s</string>
     <string name="settings_external_unset">설정되지 않음</string>
     <string name="settings_external_pick">경로 선택</string>
@@ -230,7 +230,7 @@
     <string name="settings_external_delete_desc">불러오기에 성공한 원본 폴더만 삭제하며, 실패한 항목은 유지합니다.</string>
     <string name="settings_pages_title">페이지 목록 및 미리보기 설정</string>
     <string name="settings_thumbnails_title">페이지 목록에서 이미지 보이기</string>
-    <string name="settings_thumbnails_desc">메타데이터 편집 &gt; 페이지 탭 목록에 썸네일을 표시합니다. (캐시되지 않음)</string>
+    <string name="settings_thumbnails_desc">메타데이터 편집 &gt; 페이지 탭 목록에 썸네일을 표시합니다.</string>
     <string name="settings_manga_dir_title">미리보기 이동 시 Manga 태그 방향 따르기</string>
     <string name="settings_manga_dir_desc">켜면 Manga 태그가 Yes / YesAndRightToLeft일 때 우→좌(오른쪽에서 왼쪽)로 넘깁니다. 끄면 항상 좌→우로 이동합니다.</string>
     <string name="settings_rename_title">파일명 변경 (Rename) 기본 설정</string>
@@ -247,10 +247,12 @@
     <string name="settings_theme_light">라이트</string>
     <string name="settings_theme_dark">다크</string>
     <string name="settings_about_title">앱 정보</string>
-    <string name="settings_license_cd">MIT 라이선스 보기</string>
+    <string name="settings_github_cd">GitHub 저장소 열기</string>
     <string name="settings_oss_license_cd">오픈소스 라이선스 보기</string>
     <string name="settings_oss_license_title">오픈소스 라이선스</string>
-    <string name="settings_oss_license_subtitle">Kotlin, Coroutines, AndroidX, Jetpack Compose 외</string>
+    <string name="settings_oss_license_subtitle">MIT, Kotlin, Coroutines, AndroidX, Jetpack Compose 외</string>
+    <string name="settings_app_license_section">앱 라이선스 (MIT)</string>
+    <string name="settings_third_party_license_section">서드파티 라이브러리</string>
     <string name="settings_about_desc">만화 CBZ 파일의 메타데이터(ComicInfo.xml)를 오프라인에서 간편하게 편집하고 관리하는 앱입니다.\n• 인터넷 연결 없이 기기 내에서만 안전하게 동작\n• 태그·페이지 속성·북마크 편집 및 미리보기 지원\n• 외부 이미지 폴더를 CBZ로 묶어 불러오기\n• ZIP 압축 단계 설정 및 일괄 태그·리네임·재압축 지원</string>
 
     <!-- Core enum / summary labels -->

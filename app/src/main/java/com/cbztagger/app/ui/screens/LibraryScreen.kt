@@ -68,6 +68,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -80,6 +81,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -102,6 +104,7 @@ import com.cbztagger.app.ui.components.ZipCompressionControl
 import com.cbztagger.app.ui.components.ZipCompressionSlider
 import com.cbztagger.app.ui.components.localizeCompressionSummary
 import com.cbztagger.app.ui.components.localizedLabel
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,6 +135,9 @@ fun LibraryScreen(
         topBar = {
             if (state.isSelectionMode) {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ),
                     title = { Text(stringResource(R.string.library_selected_count, state.selectedUris.size)) },
                     navigationIcon = {
                         IconButton(onClick = onClearSelection) {
@@ -153,6 +159,9 @@ fun LibraryScreen(
                 )
             } else {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
                     title = {
                         Column {
                             Text(
@@ -420,10 +429,31 @@ private fun EmptyLibraryView(
             fontWeight = FontWeight.Bold,
         )
         Spacer(Modifier.height(8.dp))
+        val emptyDescText = stringResource(R.string.library_empty_desc)
+        var emptyDescWidestLinePx by remember(emptyDescText) { mutableIntStateOf(0) }
         Text(
-            text = stringResource(R.string.library_empty_desc),
+            text = emptyDescText,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            onTextLayout = { result ->
+                val widest = (0 until result.lineCount).maxOfOrNull { line ->
+                    ceil(result.getLineRight(line) - result.getLineLeft(line)).toInt()
+                } ?: 0
+                if (widest > 0 && widest != emptyDescWidestLinePx) {
+                    emptyDescWidestLinePx = widest
+                }
+            },
+            modifier = Modifier.layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                val tightWidth = if (emptyDescWidestLinePx in 1..placeable.width) {
+                    emptyDescWidestLinePx
+                } else {
+                    placeable.width
+                }
+                layout(tightWidth, placeable.height) {
+                    placeable.placeRelative(0, 0)
+                }
+            },
         )
         Spacer(Modifier.height(24.dp))
         Button(onClick = onPickFolder, modifier = Modifier.fillMaxWidth()) {
