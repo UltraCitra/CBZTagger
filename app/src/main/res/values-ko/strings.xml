@@ -12,12 +12,10 @@
     <string name="action_done">완료</string>
     <string name="action_add">추가</string>
     <string name="action_select">선택</string>
-    <string name="action_reset">초기화</string>
     <string name="action_clear">해제</string>
     <string name="action_select_all">전체 선택</string>
     <string name="action_deselect_all">전체 해제</string>
     <string name="action_exit">종료</string>
-    <string name="action_apply">일괄 적용</string>
     <string name="action_proceed">진행</string>
     <string name="action_rename">이름 변경</string>
 
@@ -161,7 +159,6 @@
     <string name="pages_bookmark_name_label">북마크 이름</string>
     <string name="pages_bookmark_name_placeholder">예: 1화, 목차, 챕터 시작</string>
     <string name="pages_bookmark_delete">북마크 삭제</string>
-    <string name="preview_bookmark_prefix">북마크: %1$s</string>
     <string name="preview_direction_rtl">← 다음 · 우→좌 (Manga) · 이전 →</string>
     <string name="preview_direction_ltr">← 이전 · 좌→우 · 다음 →</string>
     <string name="preview_cd_next">다음 페이지</string>
@@ -220,10 +217,7 @@
     <string name="settings_zip_desc">태그를 저장할 때 적용할 기본 ZIP 압축 옵션입니다. 설정은 앱을 종료해도 자동으로 유지됩니다.</string>
     <string name="settings_external_title">외부 파일 불러오기 경로</string>
     <string name="settings_external_desc">&lt;설정된 경로&gt;/&lt;폴더명&gt;/&lt;이미지 파일들&gt; 구조의 폴더를 &lt;폴더명&gt;.cbz(무압축 보관)로 불러옵니다.</string>
-    <string name="settings_external_current">현재 경로: %1$s</string>
     <string name="settings_external_unset">설정되지 않음</string>
-    <string name="settings_external_pick">경로 선택</string>
-    <string name="settings_external_change">경로 변경</string>
     <string name="settings_external_sequential_title">이미지 파일명 순서대로 일괄 정리 (000, 001, 002…)</string>
     <string name="settings_external_sequential_desc">불러올 때 이미지 파일명을 이름 순서에 맞춰 000, 001, 002… 형식으로 일괄 변경합니다. 끄면 원본 파일명을 유지합니다.</string>
     <string name="settings_external_delete_title">외부파일을 성공적으로 불러온 후 원본파일을 삭제합니다</string>
@@ -240,7 +234,6 @@
     <string name="settings_rename_cleanup">빈 괄호·공백 자동 정리</string>
     <string name="settings_theme_language_title">테마 및 언어</string>
     <string name="settings_language_title">언어</string>
-    <string name="settings_language_desc">앱 표시 언어를 선택합니다.</string>
     <string name="settings_language_system">시스템</string>
     <string name="settings_theme_title">앱 테마</string>
     <string name="settings_theme_system">시스템</string>
@@ -311,7 +304,6 @@
     <string name="external_folder_fallback">외부 폴더</string>
     <string name="selected_folder_fallback">선택된 폴더</string>
     <string name="msg_external_path_set">외부 불러오기 경로 설정: %1$s</string>
-    <string name="msg_external_path_cleared">외부 불러오기 경로가 초기화되었습니다.</string>
     <string name="msg_external_path_required">먼저 외부 불러오기 경로를 선택해 주세요.</string>
     <string name="progress_scanning_external">외부 폴더 스캔 중…</string>
     <string name="msg_external_none_found">외부 경로(%1$s)에서 이미지가 포함된 폴더를 찾지 못했습니다.</string>

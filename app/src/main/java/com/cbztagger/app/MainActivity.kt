@@ -381,7 +381,6 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                         openImportDialogAfterPick = false
                         externalFolderPicker.launch(null)
                     },
-                    onClearExternalFolder = { viewModel.clearExternalImportFolder() },
                     onBack = { viewModel.navigateTo(ActiveScreen.LIBRARY) },
                 )
             }

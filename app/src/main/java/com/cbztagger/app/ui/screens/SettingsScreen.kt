@@ -77,7 +77,6 @@ fun SettingsScreen(
     onUpdateSettings: (AppSettings) -> Unit,
     onChangeLanguage: (String) -> Unit,
     onPickExternalFolder: () -> Unit,
-    onClearExternalFolder: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current

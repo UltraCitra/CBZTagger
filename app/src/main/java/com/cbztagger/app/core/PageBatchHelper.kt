@@ -63,11 +63,6 @@ object PageBatchHelper {
         return updated to changedCount
     }
 
-    fun countEmptyTypes(existing: List<PageInfo>, pageCount: Int): Int {
-        val normalized = ensurePagesSize(existing, pageCount)
-        return normalized.count { it.type.isBlank() }
-    }
-
     fun parseRangeIndices(startPage1Based: Int, endPage1Based: Int, pageCount: Int): Set<Int> {
         if (pageCount <= 0) return emptySet()
         val start = minOf(startPage1Based, endPage1Based).coerceIn(1, pageCount)

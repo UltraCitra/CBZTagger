@@ -12,12 +12,10 @@
     <string name="action_done">Done</string>
     <string name="action_add">Add</string>
     <string name="action_select">Select</string>
-    <string name="action_reset">Reset</string>
     <string name="action_clear">Clear</string>
     <string name="action_select_all">Select all</string>
     <string name="action_deselect_all">Deselect all</string>
     <string name="action_exit">Exit</string>
-    <string name="action_apply">Apply</string>
     <string name="action_proceed">Proceed</string>
     <string name="action_rename">Rename</string>
 
@@ -161,7 +159,6 @@
     <string name="pages_bookmark_name_label">Bookmark name</string>
     <string name="pages_bookmark_name_placeholder">e.g. Ch. 1, Contents, Prologue</string>
     <string name="pages_bookmark_delete">Delete bookmark</string>
-    <string name="preview_bookmark_prefix">Bookmark: %1$s</string>
     <string name="preview_direction_rtl">← Next · R→L (Manga) · Prev →</string>
     <string name="preview_direction_ltr">← Prev · L→R · Next →</string>
     <string name="preview_cd_next">Next page</string>
@@ -220,10 +217,7 @@
     <string name="settings_zip_desc">Default ZIP compression applied when saving tags. Settings persist automatically across restarts.</string>
     <string name="settings_external_title">External Import Path</string>
     <string name="settings_external_desc">Packs folders in &lt;path&gt;/&lt;folder&gt;/&lt;images&gt; structure into &lt;folder&gt;.cbz (uncompressed Store).</string>
-    <string name="settings_external_current">Current path: %1$s</string>
     <string name="settings_external_unset">Not set</string>
-    <string name="settings_external_pick">Select Path</string>
-    <string name="settings_external_change">Change Path</string>
     <string name="settings_external_sequential_title">Renumber images sequentially (000, 001, 002…)</string>
     <string name="settings_external_sequential_desc">Renames images in natural filename order to 000, 001, 002… when importing. When off, keeps original filenames.</string>
     <string name="settings_external_delete_title">Delete original folders after successful import</string>
@@ -240,7 +234,6 @@
     <string name="settings_rename_cleanup">Clean empty brackets &amp; spaces</string>
     <string name="settings_theme_language_title">Theme &amp; Language</string>
     <string name="settings_language_title">Language</string>
-    <string name="settings_language_desc">Choose the display language for the app.</string>
     <string name="settings_language_system">System</string>
     <string name="settings_theme_title">App Theme</string>
     <string name="settings_theme_system">System</string>
@@ -311,7 +304,6 @@
     <string name="external_folder_fallback">External Folder</string>
     <string name="selected_folder_fallback">Selected Folder</string>
     <string name="msg_external_path_set">External import path set: %1$s</string>
-    <string name="msg_external_path_cleared">External import path cleared.</string>
     <string name="msg_external_path_required">Please select an external import path first.</string>
     <string name="progress_scanning_external">Scanning external folder…</string>
     <string name="msg_external_none_found">No image folders found in %1$s.</string>

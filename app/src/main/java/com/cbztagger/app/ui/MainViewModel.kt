@@ -526,21 +526,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun clearExternalImportFolder() {
-        val updated = _uiState.value.settings.copy(
-            externalImportFolderUri = null,
-            externalImportFolderName = null,
-        )
-        prefs.save(updated)
-        _uiState.update {
-            it.copy(
-                settings = updated,
-                externalImport = null,
-                statusMessage = str(R.string.msg_external_path_cleared),
-            )
-        }
-    }
-
     fun openExternalImportDialog() {
         val extUriStr = _uiState.value.settings.externalImportFolderUri
         if (extUriStr.isNullOrBlank()) {

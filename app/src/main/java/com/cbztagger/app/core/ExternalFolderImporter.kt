@@ -283,7 +283,7 @@ object ExternalFolderImporter {
                     zout.closeEntry()
                 }
 
-                if (hasXml && comicInfoXmlBytes != null) {
+                if (hasXml) {
                     processed++
                     onProgress(processed, totalSteps)
                     val xmlCrc = CRC32().apply { update(comicInfoXmlBytes) }.value
