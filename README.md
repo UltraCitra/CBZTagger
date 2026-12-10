@@ -63,6 +63,12 @@
 
 ---
 
+## Download
+
+Download the latest APK from [GitHub Releases](https://github.com/UltraCitra/CBZTagger/releases/latest) (Android 8.0+).
+
+---
+
 ## System Requirements
 
 | Item | Minimum | Recommended |
