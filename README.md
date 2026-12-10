@@ -68,8 +68,7 @@
 | Item | Minimum | Recommended |
 | --- | --- | --- |
 | **OS** | Android 8.0 (Oreo / API 26)+ | Android 11 – 15 (`targetSdk = 35`) |
-| **CPU Architecture** | Any (pure Kotlin/JVM) | Any |
-| **Network** | Not required (100% offline) | Not required |
+| **CPU Architecture** | Any | Any |
 | **RAM** | — | 4 GB+ |
 | **Free Storage** | At least 2× the size of a single CBZ being edited | 1–2 GB+ (for large CBZ archives) |
 
