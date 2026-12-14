@@ -15,9 +15,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,7 +36,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -89,6 +93,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -99,8 +104,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.cbztagger.app.R
 import com.cbztagger.app.core.CbzArchive
 import com.cbztagger.app.core.ComicInfo
@@ -301,6 +304,24 @@ fun EditorScreen(
             onDismiss = { showBatchBookmarkDialog = false },
         )
     }
+
+    val indexToPreview = previewPageIndex
+    if (indexToPreview != null && indexToPreview in editor.pageNames.indices) {
+        val isRtlPreview = PagePreviewNavigation.isRtlDirection(
+            mangaTag = editor.draft.manga,
+            followMangaTag = settings.previewFollowMangaDirection,
+        )
+        PageImagePreviewDialog(
+            uri = editor.item.uri,
+            pageNames = editor.pageNames,
+            displayPageNames = editor.displayedPageNames,
+            pages = editor.draft.pages,
+            initialIndex = indexToPreview,
+            isRtl = isRtlPreview,
+            onLoad = onLoadPagePreview,
+            onDismiss = { previewPageIndex = null },
+        )
+    }
     }
 
     if (showDeleteConfirm) {
@@ -356,24 +377,6 @@ fun EditorScreen(
             dismissButton = {
                 TextButton(onClick = { showRenameDialog = false }) { Text(stringResource(R.string.action_cancel)) }
             },
-        )
-    }
-
-    val indexToPreview = previewPageIndex
-    if (indexToPreview != null && indexToPreview in editor.pageNames.indices) {
-        val isRtlPreview = PagePreviewNavigation.isRtlDirection(
-            mangaTag = editor.draft.manga,
-            followMangaTag = settings.previewFollowMangaDirection,
-        )
-        PageImagePreviewDialog(
-            uri = editor.item.uri,
-            pageNames = editor.pageNames,
-            displayPageNames = editor.displayedPageNames,
-            pages = editor.draft.pages,
-            initialIndex = indexToPreview,
-            isRtl = isRtlPreview,
-            onLoad = onLoadPagePreview,
-            onDismiss = { previewPageIndex = null },
         )
     }
 }
@@ -1371,16 +1374,33 @@ private fun PageImagePreviewDialog(
         loading = false
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    BackHandler(onBack = onDismiss)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.6f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            )
+            .systemBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 20.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Surface(
             shape = RoundedCornerShape(20.dp),
             tonalElevation = 6.dp,
             modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.82f),
+                .fillMaxWidth()
+                .widthIn(max = 720.dp)
+                .fillMaxHeight(0.86f)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
