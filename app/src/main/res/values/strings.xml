@@ -40,6 +40,8 @@
     <string name="library_nav_batch_tags">Batch Tags</string>
     <string name="library_nav_batch_parse">Parse Names</string>
     <string name="library_nav_batch_rename">Batch Rename</string>
+    <string name="library_batch_actions_btn">Actions</string>
+    <string name="library_batch_actions_title">Batch Actions (%1$d)</string>
     <string name="library_empty_title">Offline CBZ Tag &amp; ZIP Tool</string>
     <string name="library_empty_desc">Open a folder or CBZ files to edit ComicInfo.xml metadata and adjust ZIP compression.</string>
     <string name="library_btn_open_folder">Open CBZ Folder</string>
@@ -83,7 +85,6 @@
     <string name="batch_rename_skipped_no_tags">(No tags - skipped)</string>
 
     <!-- EditorScreen -->
-    <string name="editor_cd_parse_filename">Extract tags from filename</string>
     <string name="editor_cd_rename_file">Rename file</string>
     <string name="editor_cd_delete_tags">Delete tags</string>
     <string name="editor_save_keep">Save Tags (Keep Original)</string>
@@ -157,6 +158,7 @@
     <string name="pages_renumber_dialog_already">All page image filenames are already numbered sequentially (000, 001, 002…).</string>
     <string name="pages_renumber_dialog_more">… and %1$d more</string>
     <string name="pages_btn_apply_type">Apply attribute to %1$d selected</string>
+    <string name="pages_attr_dialog_title">Page #%1$d Attribute</string>
     <string name="pages_type_clear">Normal (Clear)</string>
     <string name="pages_type_none">Normal (None)</string>
     <string name="pages_type_normal">Normal</string>
@@ -178,6 +180,7 @@
     <string name="preview_cd_next">Next page</string>
     <string name="preview_cd_prev">Previous page</string>
     <string name="preview_load_failed">Unable to display image.</string>
+    <string name="preview_loading">Loading…</string>
 
     <!-- PageBatchDialogs -->
     <string name="page_range_title">Select Page Range</string>
@@ -254,6 +257,10 @@
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
+    <string name="settings_eink_title">E-Ink Mode</string>
+    <string name="settings_eink_desc">Switches to a display and navigation layout optimized for E-Ink devices.</string>
+    <string name="eink_pager_prev">Prev</string>
+    <string name="eink_pager_next">Next</string>
     <string name="settings_about_title">About</string>
     <string name="settings_github_cd">Open GitHub repository</string>
     <string name="settings_oss_license_cd">View open source licenses</string>

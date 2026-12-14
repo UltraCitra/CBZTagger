@@ -8,14 +8,24 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -29,11 +39,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cbztagger.app.R
+import com.cbztagger.app.ui.theme.LocalEInkMode
 import kotlin.math.roundToInt
 
 /**
@@ -84,51 +97,103 @@ fun ZipCompressionControl(
 
         Spacer(Modifier.height(8.dp))
 
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            SegmentedButton(
-                selected = !isCompressMode,
-                onClick = { onLevelChange(-1) },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                modifier = Modifier.height(40.dp),
+        val isEInk = LocalEInkMode.current
+        if (isEInk) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.zip_mode_keep),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (!isCompressMode) {
+                    Button(
+                        onClick = { onLevelChange(-1) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f).height(40.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.zip_mode_keep),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { onLevelChange(lastSliderLevel) },
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f).height(40.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.zip_mode_compress),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { onLevelChange(-1) },
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f).height(40.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.zip_mode_keep),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Button(
+                        onClick = { onLevelChange(lastSliderLevel) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f).height(40.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.zip_mode_compress),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
-            SegmentedButton(
-                selected = isCompressMode,
-                onClick = { onLevelChange(lastSliderLevel) },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                modifier = Modifier.height(40.dp),
+        } else {
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = stringResource(R.string.zip_mode_compress),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                SegmentedButton(
+                    selected = !isCompressMode,
+                    onClick = { onLevelChange(-1) },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    modifier = Modifier.height(40.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.zip_mode_keep),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                SegmentedButton(
+                    selected = isCompressMode,
+                    onClick = { onLevelChange(lastSliderLevel) },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    modifier = Modifier.height(40.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.zip_mode_compress),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
 
-        AnimatedContent(
-            targetState = isCompressMode,
-            transitionSpec = {
-                (fadeIn(animationSpec = tween(220)) + expandVertically(animationSpec = tween(220), expandFrom = Alignment.Top))
-                    .togetherWith(
-                        fadeOut(animationSpec = tween(160)) + shrinkVertically(animationSpec = tween(200), shrinkTowards = Alignment.Top),
-                    )
-                    .using(SizeTransform(clip = true))
-            },
-            label = "zip_compression_mode",
-        ) { compress ->
-            if (compress) {
+        if (isEInk) {
+            if (isCompressMode) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
                     ZipCompressionSlider(
                         level = if (level in 0..9) level else lastSliderLevel,
                         onLevelChange = { newLevel ->
@@ -148,6 +213,41 @@ fun ZipCompressionControl(
                     )
                 }
             }
+        } else {
+            AnimatedContent(
+                targetState = isCompressMode,
+                transitionSpec = {
+                    (fadeIn(animationSpec = tween(220)) + expandVertically(animationSpec = tween(220), expandFrom = Alignment.Top))
+                        .togetherWith(
+                            fadeOut(animationSpec = tween(160)) + shrinkVertically(animationSpec = tween(200), shrinkTowards = Alignment.Top),
+                        )
+                        .using(SizeTransform(clip = true))
+                },
+                label = "zip_compression_mode",
+            ) { compress ->
+                if (compress) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Spacer(Modifier.height(6.dp))
+                        ZipCompressionSlider(
+                            level = if (level in 0..9) level else lastSliderLevel,
+                            onLevelChange = { newLevel ->
+                                lastSliderLevel = newLevel
+                                onLevelChange(newLevel)
+                            },
+                            showHeader = false,
+                        )
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.zip_keep_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -164,6 +264,7 @@ fun ZipCompressionSlider(
     showHeader: Boolean = true,
 ) {
     val clamped = level.coerceIn(0, 9)
+    val isEInk = LocalEInkMode.current
 
     Column(modifier = modifier.fillMaxWidth()) {
         if (showHeader) {
@@ -174,32 +275,93 @@ fun ZipCompressionSlider(
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        Slider(
-            value = clamped.toFloat(),
-            onValueChange = { raw ->
-                val snapped = raw.roundToInt().coerceIn(0, 9)
-                if (snapped != clamped) {
-                    onLevelChange(snapped)
+        if (isEInk) {
+            val outlineColor = MaterialTheme.colorScheme.outline
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    onClick = { if (clamped > 0) onLevelChange(clamped - 1) },
+                    enabled = clamped > 0,
+                    border = BorderStroke(1.dp, if (clamped > 0) outlineColor else outlineColor.copy(alpha = 0.3f)),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
-            },
-            valueRange = 0f..9f,
-            steps = 8, // Interior ticks 1..8 -> exact integer snaps 0..9
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "0",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text(
+                    text = "$clamped / 9",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(
+                    onClick = { if (clamped < 9) onLevelChange(clamped + 1) },
+                    enabled = clamped < 9,
+                    border = BorderStroke(1.dp, if (clamped < 9) outlineColor else outlineColor.copy(alpha = 0.3f)),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(0, 1, 6, 9).forEach { preset ->
+                    val selected = clamped == preset
+                    if (selected) {
+                        Button(
+                            onClick = { onLevelChange(preset) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f).widthIn(min = 0.dp),
+                        ) {
+                            Text(preset.toString(), maxLines = 1)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { onLevelChange(preset) },
+                            border = BorderStroke(1.dp, outlineColor),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f).widthIn(min = 0.dp),
+                        ) {
+                            Text(preset.toString(), maxLines = 1)
+                        }
+                    }
+                }
+            }
+        } else {
+            Slider(
+                value = clamped.toFloat(),
+                onValueChange = { raw ->
+                    val snapped = raw.roundToInt().coerceIn(0, 9)
+                    if (snapped != clamped) {
+                        onLevelChange(snapped)
+                    }
+                },
+                valueRange = 0f..9f,
+                steps = 8, // Interior ticks 1..8 -> exact integer snaps 0..9
+                modifier = Modifier.fillMaxWidth(),
             )
-            Text(
-                text = "9",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "0",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "9",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Spacer(Modifier.height(6.dp))
         Text(

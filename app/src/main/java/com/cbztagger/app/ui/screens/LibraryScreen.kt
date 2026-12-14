@@ -3,6 +3,7 @@ package com.cbztagger.app.ui.screens
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -98,15 +99,20 @@ import com.cbztagger.app.core.ZipCompressionOption
 import com.cbztagger.app.data.CbzDocumentItem
 import com.cbztagger.app.ui.MainUiState
 import com.cbztagger.app.ui.MainViewModel
+import com.cbztagger.app.ui.components.AppAlertDialog
 import com.cbztagger.app.ui.components.AuthorCreditInput
+import com.cbztagger.app.ui.components.EInkDismissButton
+import com.cbztagger.app.ui.components.EInkPagerBar
 import com.cbztagger.app.ui.components.FastScrollIndicator
 import com.cbztagger.app.ui.components.LazyListFastScrollbar
 import com.cbztagger.app.ui.components.MangaSelectorRow
 import com.cbztagger.app.ui.components.RenameOptionsSection
 import com.cbztagger.app.ui.components.ZipCompressionControl
 import com.cbztagger.app.ui.components.ZipCompressionSlider
+import com.cbztagger.app.ui.components.eInkCardBorder
 import com.cbztagger.app.ui.components.localizeCompressionSummary
 import com.cbztagger.app.ui.components.localizedLabel
+import com.cbztagger.app.ui.theme.LocalEInkMode
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -115,6 +121,8 @@ import kotlin.math.roundToInt
 fun LibraryScreen(
     state: MainUiState,
     listState: LazyListState = rememberLazyListState(),
+    eInkPage: Int = 0,
+    onEInkPageChange: (Int) -> Unit = {},
     getCachedThumbnail: (Uri, String?) -> Bitmap?,
     onLoadThumbnail: suspend (Uri, String) -> Bitmap?,
     onPickFolder: () -> Unit,
@@ -136,6 +144,8 @@ fun LibraryScreen(
     var showBatchTags by remember { mutableStateOf(false) }
     var showBatchParse by remember { mutableStateOf(false) }
     var showBatchRename by remember { mutableStateOf(false) }
+    var showEInkBatchActions by remember { mutableStateOf(false) }
+    val isEInk = LocalEInkMode.current
 
     Scaffold(
         topBar = {
@@ -151,12 +161,29 @@ fun LibraryScreen(
                         }
                     },
                     actions = {
-                        IconButton(onClick = { showBatchDeleteConfirm = true }) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = stringResource(R.string.library_cd_delete_selected),
-                                tint = MaterialTheme.colorScheme.error,
-                            )
+                        if (isEInk) {
+                            OutlinedButton(
+                                onClick = { showEInkBatchActions = true },
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .padding(end = 4.dp)
+                                    .height(34.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.library_batch_actions_btn),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                        if (!isEInk) {
+                            IconButton(onClick = { showBatchDeleteConfirm = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = stringResource(R.string.library_cd_delete_selected),
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
+                            }
                         }
                         IconButton(onClick = onSelectAll) {
                             Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.action_select_all))
@@ -204,7 +231,7 @@ fun LibraryScreen(
             }
         },
         bottomBar = {
-            if (state.isSelectionMode) {
+            if (state.isSelectionMode && !isEInk) {
                 NavigationBar {
                     NavigationBarItem(
                         selected = false,
@@ -244,93 +271,228 @@ fun LibraryScreen(
                 onImportExternal = onImportExternal,
             )
         } else {
+            val density = LocalDensity.current
             var fastScrollIndicator by remember { mutableStateOf<FastScrollIndicator?>(null) }
             var listContainerHeightPx by remember { mutableIntStateOf(0) }
+            var measuredCardHeightPx by remember(state.settings.showLibraryThumbnails) { mutableIntStateOf(0) }
             val canScrollList by remember(listState, state.items.size) {
                 derivedStateOf {
                     state.items.size > 1 && (listState.canScrollForward || listState.canScrollBackward)
                 }
             }
 
-            Box(
+            val verticalPaddingPx = with(density) { 24.dp.toPx() }
+            val itemSpacingPx = with(density) { 8.dp.toPx() }
+            val estimatedCardPx = with(density) {
+                (if (state.settings.showLibraryThumbnails) 108f else 82f).dp.toPx()
+            }
+            val effectiveCardPx = if (measuredCardHeightPx > 0) {
+                measuredCardHeightPx + itemSpacingPx
+            } else {
+                estimatedCardPx
+            }
+            val itemsPerPage = if (isEInk && listContainerHeightPx > 0) {
+                val usablePx = (listContainerHeightPx - verticalPaddingPx + itemSpacingPx).coerceAtLeast(1f)
+                (usablePx / effectiveCardPx).toInt().coerceAtLeast(3)
+            } else {
+                6
+            }
+            val totalPages = ((state.items.size + itemsPerPage - 1) / itemsPerPage).coerceAtLeast(1)
+            val safeEInkPage = eInkPage.coerceIn(0, totalPages - 1)
+            val visibleItems = if (isEInk) {
+                val start = safeEInkPage * itemsPerPage
+                val end = minOf(start + itemsPerPage, state.items.size)
+                if (start < end) state.items.subList(start, end) else emptyList()
+            } else {
+                state.items
+            }
+
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
-                    .onSizeChanged { listContainerHeightPx = it.height },
+                    .padding(padding),
             ) {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        contentPadding = PaddingValues(
-                            start = 12.dp,
-                            top = 12.dp,
-                            end = if (canScrollList) 4.dp else 12.dp,
-                            bottom = 12.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(state.items, key = { it.uri.toString() }) { item ->
-                            CbzItemCard(
-                                item = item,
-                                showThumbnail = state.settings.showLibraryThumbnails,
-                                getCachedThumbnail = getCachedThumbnail,
-                                onLoadThumbnail = onLoadThumbnail,
-                                selected = item.uri in state.selectedUris,
-                                onClick = {
-                                    if (state.isSelectionMode) {
-                                        onToggleSelect(item.uri)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .onSizeChanged { listContainerHeightPx = it.height },
+                ) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            state = listState,
+                            userScrollEnabled = !isEInk,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            contentPadding = PaddingValues(
+                                start = 12.dp,
+                                top = 12.dp,
+                                end = if (!isEInk && canScrollList) 4.dp else 12.dp,
+                                bottom = 12.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(visibleItems, key = { it.uri.toString() }) { item ->
+                                Box(
+                                    modifier = if (isEInk) {
+                                        Modifier.onSizeChanged { size ->
+                                            if (size.height > measuredCardHeightPx) {
+                                                measuredCardHeightPx = size.height
+                                            }
+                                        }
                                     } else {
-                                        onOpenEditor(item)
-                                    }
-                                },
-                                onLongClick = { onToggleSelect(item.uri) },
+                                        Modifier
+                                    },
+                                ) {
+                                    CbzItemCard(
+                                        item = item,
+                                        showThumbnail = state.settings.showLibraryThumbnails,
+                                        getCachedThumbnail = getCachedThumbnail,
+                                        onLoadThumbnail = onLoadThumbnail,
+                                        selected = item.uri in state.selectedUris,
+                                        onClick = {
+                                            if (state.isSelectionMode) {
+                                                onToggleSelect(item.uri)
+                                            } else {
+                                                onOpenEditor(item)
+                                            }
+                                        },
+                                        onLongClick = { onToggleSelect(item.uri) },
+                                    )
+                                }
+                            }
+                        }
+                        if (!isEInk) {
+                            LazyListFastScrollbar(
+                                listState = listState,
+                                totalItems = state.items.size,
+                                onIndicatorChange = { fastScrollIndicator = it },
+                                modifier = Modifier.fillMaxHeight(),
                             )
                         }
                     }
-                    LazyListFastScrollbar(
-                        listState = listState,
-                        totalItems = state.items.size,
-                        onIndicatorChange = { fastScrollIndicator = it },
-                        modifier = Modifier.fillMaxHeight(),
-                    )
-                }
 
-                val indicator = fastScrollIndicator
-                if (indicator != null) {
-                    val density = LocalDensity.current
-                    val pillHalfHeightPx = with(density) { 16.dp.toPx() }
-                    val topMarginPx = with(density) { 8.dp.toPx() }
-                    val maxY = (listContainerHeightPx - pillHalfHeightPx * 2f - topMarginPx)
-                        .coerceAtLeast(topMarginPx)
-                    val offsetY = (indicator.centerYPx - pillHalfHeightPx).coerceIn(topMarginPx, maxY)
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.inverseSurface,
-                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                        shadowElevation = 4.dp,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(end = 32.dp)
-                            .offset { IntOffset(0, offsetY.roundToInt()) },
-                    ) {
-                        Text(
-                            text = "${indicator.pageNumber} / ${indicator.totalPages}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        )
+                    val indicator = if (isEInk) null else fastScrollIndicator
+                    if (indicator != null) {
+                        val pillHalfHeightPx = with(density) { 16.dp.toPx() }
+                        val topMarginPx = with(density) { 8.dp.toPx() }
+                        val maxY = (listContainerHeightPx - pillHalfHeightPx * 2f - topMarginPx)
+                            .coerceAtLeast(topMarginPx)
+                        val offsetY = (indicator.centerYPx - pillHalfHeightPx).coerceIn(topMarginPx, maxY)
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.inverseSurface,
+                            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                            shadowElevation = 4.dp,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(end = 32.dp)
+                                .offset { IntOffset(0, offsetY.roundToInt()) },
+                        ) {
+                            Text(
+                                text = "${indicator.pageNumber} / ${indicator.totalPages}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
                     }
+                }
+                if (isEInk) {
+                    EInkPagerBar(
+                        currentPage = safeEInkPage,
+                        totalPages = totalPages,
+                        onPrev = { onEInkPageChange((safeEInkPage - 1 + totalPages) % totalPages) },
+                        onNext = { onEInkPageChange((safeEInkPage + 1) % totalPages) },
+                    )
                 }
             }
         }
     }
 
+    if (showEInkBatchActions && state.isSelectionMode) {
+        val selectedCount = state.selectedUris.size
+        AppAlertDialog(
+            onDismissRequest = { showEInkBatchActions = false },
+            title = { Text(stringResource(R.string.library_batch_actions_title, selectedCount)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            showEInkBatchActions = false
+                            showBatchCompress = true
+                        },
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.Compress, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.library_nav_batch_compress))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showEInkBatchActions = false
+                            showBatchTags = true
+                        },
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.library_nav_batch_tags))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showEInkBatchActions = false
+                            showBatchParse = true
+                        },
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.library_nav_batch_parse))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showEInkBatchActions = false
+                            showBatchRename = true
+                        },
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.DriveFileRenameOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.library_nav_batch_rename))
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    OutlinedButton(
+                        onClick = {
+                            showEInkBatchActions = false
+                            showBatchDeleteConfirm = true
+                        },
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.library_cd_delete_selected))
+                    }
+                }
+            },
+            confirmButton = {
+                EInkDismissButton(
+                    onClick = { showEInkBatchActions = false },
+                    text = stringResource(R.string.action_close),
+                )
+            },
+        )
+    }
+
     if (showBatchDeleteConfirm && state.selectedItems.isNotEmpty()) {
         val selectedCount = state.selectedItems.size
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showBatchDeleteConfirm = false },
             title = { Text(stringResource(R.string.batch_delete_title, selectedCount)) },
             text = { Text(stringResource(R.string.batch_delete_message, selectedCount)) },
@@ -349,9 +511,10 @@ fun LibraryScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showBatchDeleteConfirm = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
+                EInkDismissButton(
+                    onClick = { showBatchDeleteConfirm = false },
+                    text = stringResource(R.string.action_cancel),
+                )
             },
         )
     }
@@ -493,10 +656,11 @@ private fun CbzItemCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
+    val isEInk = LocalEInkMode.current
+    val containerColor = when {
+        isEInk -> MaterialTheme.colorScheme.surface
+        selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
     }
 
     Card(
@@ -504,6 +668,7 @@ private fun CbzItemCard(
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = eInkCardBorder(isEInk, selected = selected),
     ) {
         Row(
             modifier = Modifier
@@ -588,9 +753,11 @@ private fun CbzItemCard(
 
 @Composable
 private fun SmallBadge(text: String) {
+    val isEInk = LocalEInkMode.current
     Surface(
         shape = RoundedCornerShape(4.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
+        border = eInkCardBorder(isEInk),
     ) {
         Text(
             text = text,
@@ -612,7 +779,7 @@ private fun BatchCompressDialog(
 ) {
     var selectedLevel by remember { mutableIntStateOf(initialLevel.coerceIn(0, 9)) }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.batch_compress_title, count)) },
         text = {
@@ -632,7 +799,7 @@ private fun BatchCompressDialog(
             Button(onClick = { onConfirm(selectedLevel) }) { Text(stringResource(R.string.batch_compress_confirm)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+            EInkDismissButton(onClick = onDismiss, text = stringResource(R.string.action_cancel))
         },
     )
 }
@@ -655,7 +822,7 @@ private fun BatchTagEditDialog(
     var manga by remember { mutableStateOf("") }
     var compressionLevel by remember { mutableIntStateOf(initialCompressionLevel) }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.batch_tags_title, count)) },
         text = {
@@ -715,7 +882,7 @@ private fun BatchTagEditDialog(
             ) { Text(stringResource(R.string.batch_tags_confirm)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+            EInkDismissButton(onClick = onDismiss, text = stringResource(R.string.action_cancel))
         },
     )
 }
@@ -731,7 +898,7 @@ private fun BatchFilenameParseDialog(
     var overwriteExisting by remember { mutableStateOf(false) }
     var compressionLevel by remember { mutableIntStateOf(initialCompressionLevel) }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.batch_parse_title, count)) },
         text = {
@@ -759,7 +926,7 @@ private fun BatchFilenameParseDialog(
             Button(onClick = { onConfirm(overwriteExisting, compressionLevel) }) { Text(stringResource(R.string.batch_parse_confirm)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+            EInkDismissButton(onClick = onDismiss, text = stringResource(R.string.action_cancel))
         },
     )
 }
@@ -781,7 +948,7 @@ private fun BatchRenameDialog(
     var previewExpanded by remember { mutableStateOf(false) }
     val skippedNoTagsText = stringResource(R.string.batch_rename_skipped_no_tags)
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.batch_rename_title, items.size)) },
         text = {
@@ -824,7 +991,8 @@ private fun BatchRenameDialog(
                         ),
                     )
                 }
-                AnimatedVisibility(visible = previewExpanded) {
+                val isEInk = LocalEInkMode.current
+                val previewContent: @Composable () -> Unit = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items.take(5).forEach { item ->
                             val nextName = if (!FileRenamer.hasMetadataForTemplate(item.comicInfo, template, useTitleForOneshot)) {
@@ -846,6 +1014,13 @@ private fun BatchRenameDialog(
                         }
                     }
                 }
+                if (isEInk) {
+                    if (previewExpanded) previewContent()
+                } else {
+                    AnimatedVisibility(visible = previewExpanded) {
+                        previewContent()
+                    }
+                }
             }
         },
         confirmButton = {
@@ -854,7 +1029,7 @@ private fun BatchRenameDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+            EInkDismissButton(onClick = onDismiss, text = stringResource(R.string.action_cancel))
         },
     )
 }

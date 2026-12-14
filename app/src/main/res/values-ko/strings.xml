@@ -40,6 +40,8 @@
     <string name="library_nav_batch_tags">일괄 태그</string>
     <string name="library_nav_batch_parse">파일명 파싱</string>
     <string name="library_nav_batch_rename">일괄 리네임</string>
+    <string name="library_batch_actions_btn">작업</string>
+    <string name="library_batch_actions_title">일괄 작업 (%1$d개)</string>
     <string name="library_empty_title">오프라인 CBZ 태그 &amp; 압축 도구</string>
     <string name="library_empty_desc">폴더 또는 CBZ 파일을 열어 ComicInfo.xml 태그를 편집하고 ZIP 압축 단계를 조절하세요.</string>
     <string name="library_btn_open_folder">CBZ 폴더 열기</string>
@@ -83,7 +85,6 @@
     <string name="batch_rename_skipped_no_tags">(태그 없음 - 건너뜀)</string>
 
     <!-- EditorScreen -->
-    <string name="editor_cd_parse_filename">파일명에서 태그 추출</string>
     <string name="editor_cd_rename_file">파일 이름 변경</string>
     <string name="editor_cd_delete_tags">태그 삭제</string>
     <string name="editor_save_keep">태그 저장 (기존 유지)</string>
@@ -157,6 +158,7 @@
     <string name="pages_renumber_dialog_already">현재 모든 이미지 파일명이 이미 000, 001, 002… 순서로 정리되어 있습니다.</string>
     <string name="pages_renumber_dialog_more">… 외 %1$d장</string>
     <string name="pages_btn_apply_type">선택한 %1$d페이지에 속성 일괄 적용</string>
+    <string name="pages_attr_dialog_title">페이지 #%1$d 속성</string>
     <string name="pages_type_clear">일반 (속성 초기화)</string>
     <string name="pages_type_none">일반 (지정 안 함)</string>
     <string name="pages_type_normal">일반</string>
@@ -178,6 +180,7 @@
     <string name="preview_cd_next">다음 페이지</string>
     <string name="preview_cd_prev">이전 페이지</string>
     <string name="preview_load_failed">이미지를 표시할 수 없습니다.</string>
+    <string name="preview_loading">불러오는 중…</string>
 
     <!-- PageBatchDialogs -->
     <string name="page_range_title">페이지 범위 선택</string>
@@ -254,6 +257,10 @@
     <string name="settings_theme_system">시스템</string>
     <string name="settings_theme_light">라이트</string>
     <string name="settings_theme_dark">다크</string>
+    <string name="settings_eink_title">E-Ink 모드</string>
+    <string name="settings_eink_desc">E-Ink 기기에 최적화된 화면과 조작 방식으로 전환합니다.</string>
+    <string name="eink_pager_prev">이전</string>
+    <string name="eink_pager_next">다음</string>
     <string name="settings_about_title">앱 정보</string>
     <string name="settings_github_cd">GitHub 저장소 열기</string>
     <string name="settings_oss_license_cd">오픈소스 라이선스 보기</string>

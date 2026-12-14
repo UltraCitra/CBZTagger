@@ -22,6 +22,9 @@ fun PageType.localizedLabel(): String = when (this) {
 }
 
 @Composable
+fun PageType.shortLabel(): String = localizedLabel().substringBefore(" (")
+
+@Composable
 fun ZipCompressionOption.localizedLabel(): String = when (this) {
     ZipCompressionOption.KEEP_ORIGINAL -> stringResource(R.string.compression_opt_keep)
     ZipCompressionOption.STORE -> stringResource(R.string.compression_opt_store)

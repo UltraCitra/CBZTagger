@@ -6,8 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -26,6 +29,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -48,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cbztagger.app.R
 import com.cbztagger.app.core.FileRenamer
+import com.cbztagger.app.ui.theme.LocalEInkMode
 
 @Composable
 fun RenameOptionsSection(
@@ -62,6 +67,7 @@ fun RenameOptionsSection(
     onUseTitleForOneshotChange: (Boolean) -> Unit,
     useLocalizedPresetLabels: Boolean = false,
     useSwitches: Boolean = false,
+    showPresets: Boolean = true,
 ) {
     var templateField by remember {
         mutableStateOf(TextFieldValue(template, TextRange(template.length)))
@@ -86,70 +92,82 @@ fun RenameOptionsSection(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        // Compact tag-insert pills (insert at current cursor/selection)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            FileRenamer.AVAILABLE_TAGS.forEach { tag ->
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            val cur = templateField
-                            val start = minOf(cur.selection.start, cur.selection.end).coerceIn(0, cur.text.length)
-                            val end = maxOf(cur.selection.start, cur.selection.end).coerceIn(0, cur.text.length)
-                            val nextText = cur.text.substring(0, start) + tag + cur.text.substring(end)
-                            val nextCursor = start + tag.length
-                            templateField = TextFieldValue(nextText, TextRange(nextCursor))
-                            onTemplateChange(nextText)
-                        },
+        val isEInk = LocalEInkMode.current
+        // 3-column tag-insert button grid (insert at current cursor/selection)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FileRenamer.AVAILABLE_TAGS.chunked(3).forEach { rowTags ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        text = tag,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                    )
+                    rowTags.forEach { tag ->
+                        OutlinedButton(
+                            onClick = {
+                                val cur = templateField
+                                val start = minOf(cur.selection.start, cur.selection.end).coerceIn(0, cur.text.length)
+                                val end = maxOf(cur.selection.start, cur.selection.end).coerceIn(0, cur.text.length)
+                                val nextText = cur.text.substring(0, start) + tag + cur.text.substring(end)
+                                val nextCursor = start + tag.length
+                                templateField = TextFieldValue(nextText, TextRange(nextCursor))
+                                onTemplateChange(nextText)
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isEInk) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp),
+                        ) {
+                            Text(
+                                text = tag,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    repeat(3 - rowTags.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }
 
-        // Compact preset template pills (replace entire template)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            FileRenamer.PRESET_TEMPLATES.forEach { (preset, desc) ->
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            templateField = TextFieldValue(preset, TextRange(preset.length))
-                            onTemplateChange(preset)
-                        },
-                ) {
-                    Text(
-                        text = if (useLocalizedPresetLabels) localizedRenamePresetLabel(preset, desc) else preset,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                    )
+        if (showPresets) {
+            // Compact preset template pills (replace entire template)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FileRenamer.PRESET_TEMPLATES.forEach { (preset, desc) ->
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                templateField = TextFieldValue(preset, TextRange(preset.length))
+                                onTemplateChange(preset)
+                            },
+                    ) {
+                        Text(
+                            text = if (useLocalizedPresetLabels) localizedRenamePresetLabel(preset, desc) else preset,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        )
+                    }
                 }
             }
         }
@@ -181,7 +199,7 @@ fun RenameOptionsSection(
             )
         }
 
-        AnimatedVisibility(visible = advancedExpanded) {
+        val advancedContent: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     modifier = Modifier
@@ -342,10 +360,17 @@ fun RenameOptionsSection(
                 }
             }
         }
+        if (isEInk) {
+            if (advancedExpanded) advancedContent()
+        } else {
+            AnimatedVisibility(visible = advancedExpanded) {
+                advancedContent()
+            }
+        }
     }
 
     if (showOneshotInfoDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showOneshotInfoDialog = false },
             title = { Text(stringResource(R.string.rename_oneshot_info_title)) },
             text = {
@@ -356,9 +381,10 @@ fun RenameOptionsSection(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { showOneshotInfoDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
+                EInkDismissButton(
+                    onClick = { showOneshotInfoDialog = false },
+                    text = stringResource(R.string.action_close),
+                )
             },
         )
     }

@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cbztagger.app.R
+import com.cbztagger.app.ui.theme.LocalEInkMode
 
 /**
  * Shared metadata text field with single-line ellipsized label so empty and filled fields
@@ -104,15 +105,13 @@ fun MangaSelectorRow(
     val currentLabel = options.firstOrNull { it.first.equals(manga, ignoreCase = true) }?.second
         ?: manga.ifBlank { resolvedEmpty }
 
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = !expanded },
-        modifier = modifier.fillMaxWidth(),
-    ) {
+    val isEInk = LocalEInkMode.current
+    if (isEInk) {
         OutlinedTextField(
             value = currentLabel,
             onValueChange = {},
             readOnly = true,
+            enabled = false,
             singleLine = true,
             label = {
                 Text(
@@ -122,23 +121,63 @@ fun MangaSelectorRow(
                 )
             },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-            modifier = Modifier
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                .fillMaxWidth(),
+            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(
+                disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                disabledBorderColor = MaterialTheme.colorScheme.outline,
+                disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
+            modifier = modifier
+                .fillMaxWidth()
+                .clickable { expanded = true },
         )
-        ExposedDropdownMenu(
+        if (expanded) {
+            EInkOptionPickerDialog(
+                title = stringResource(R.string.manga_selector_label),
+                options = options.map { it.first },
+                selectedOption = options.firstOrNull { it.first.equals(manga, ignoreCase = true) }?.first ?: "",
+                optionLabel = { value -> options.firstOrNull { it.first == value }?.second ?: value },
+                onSelect = { onMangaChange(it) },
+                onDismiss = { expanded = false },
+            )
+        }
+    } else {
+        ExposedDropdownMenuBox(
             expanded = expanded,
-            onDismissRequest = { expanded = false },
+            onExpandedChange = { expanded = !expanded },
+            modifier = modifier.fillMaxWidth(),
         ) {
-            options.forEach { (value, label) ->
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    onClick = {
-                        expanded = false
-                        onMangaChange(value)
-                    },
-                )
+            OutlinedTextField(
+                value = currentLabel,
+                onValueChange = {},
+                readOnly = true,
+                singleLine = true,
+                label = {
+                    Text(
+                        text = stringResource(R.string.manga_selector_label),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                modifier = Modifier
+                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                    .fillMaxWidth(),
+            )
+            ExposedDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                options.forEach { (value, label) ->
+                    DropdownMenuItem(
+                        text = { Text(label) },
+                        onClick = {
+                            expanded = false
+                            onMangaChange(value)
+                        },
+                    )
+                }
             }
         }
     }
@@ -199,17 +238,29 @@ fun AuthorCreditInput(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        AnimatedVisibility(
-            visible = separateAuthors,
-            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
-        ) {
-            EditorTextField(
-                value = writer,
-                onValueChange = { v -> onChange(v, penciller) },
-                label = stringResource(R.string.author_writer_label),
-                modifier = Modifier.fillMaxWidth(),
-            )
+        val isEInk = LocalEInkMode.current
+        if (isEInk) {
+            if (separateAuthors) {
+                EditorTextField(
+                    value = writer,
+                    onValueChange = { v -> onChange(v, penciller) },
+                    label = stringResource(R.string.author_writer_label),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            AnimatedVisibility(
+                visible = separateAuthors,
+                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+            ) {
+                EditorTextField(
+                    value = writer,
+                    onValueChange = { v -> onChange(v, penciller) },
+                    label = stringResource(R.string.author_writer_label),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
         Row(

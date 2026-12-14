@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -12,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,11 +29,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -107,6 +112,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.cbztagger.app.R
 import com.cbztagger.app.core.CbzArchive
 import com.cbztagger.app.core.ComicInfo
@@ -118,16 +124,24 @@ import com.cbztagger.app.core.PageType
 import com.cbztagger.app.data.AppSettings
 import com.cbztagger.app.ui.EditorState
 import com.cbztagger.app.ui.MainViewModel
+import com.cbztagger.app.ui.components.AppAlertDialog
 import com.cbztagger.app.ui.components.AuthorCreditInput
+import com.cbztagger.app.ui.components.DisableDialogWindowAnimationsIfEInk
+import com.cbztagger.app.ui.components.EInkDismissButton
+import com.cbztagger.app.ui.components.EInkPagerBar
 import com.cbztagger.app.ui.components.EditorTextField
 import com.cbztagger.app.ui.components.FastScrollIndicator
 import com.cbztagger.app.ui.components.FastScrollbarMath
 import com.cbztagger.app.ui.components.LazyListFastScrollbar
 import com.cbztagger.app.ui.components.MangaSelectorRow
+import com.cbztagger.app.ui.components.eInkCardBorder
+import com.cbztagger.app.ui.components.eInkPrimaryButtonColors
 import com.cbztagger.app.ui.components.localizeCompressionSummary
 import com.cbztagger.app.ui.components.localizedLabel
+import com.cbztagger.app.ui.components.shortLabel
 import com.cbztagger.app.ui.dialogs.BatchBookmarkDialog
 import com.cbztagger.app.ui.dialogs.PageRangeSelectDialog
+import com.cbztagger.app.ui.theme.LocalEInkMode
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -206,9 +220,6 @@ fun EditorScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onParseFilename) {
-                        Icon(Icons.Default.AutoFixHigh, contentDescription = stringResource(R.string.editor_cd_parse_filename))
-                    }
                     IconButton(onClick = { showRenameDialog = true }) {
                         Icon(Icons.Default.DriveFileRenameOutline, contentDescription = stringResource(R.string.editor_cd_rename_file))
                     }
@@ -221,26 +232,41 @@ fun EditorScreen(
             )
         },
         bottomBar = {
-            Surface(tonalElevation = 4.dp, shadowElevation = 8.dp) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+            val isEInk = LocalEInkMode.current
+            val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            if (isEInk && isImeVisible) {
+                Spacer(Modifier.imePadding())
+            } else {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = if (isEInk) 0.dp else 4.dp,
+                    shadowElevation = if (isEInk) 0.dp else 8.dp,
                 ) {
-                    Button(
-                        onClick = onSave,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Default.Save, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        val saveLabel = if (settings.zipCompressionLevel < 0) {
-                            stringResource(R.string.editor_save_keep)
-                        } else {
-                            stringResource(R.string.editor_save_level, settings.zipCompressionLevel)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (isEInk) {
+                            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
                         }
-                        Text(saveLabel)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .imePadding()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Button(
+                                onClick = onSave,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Default.Save, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                val saveLabel = if (settings.zipCompressionLevel < 0) {
+                                    stringResource(R.string.editor_save_keep)
+                                } else {
+                                    stringResource(R.string.editor_save_level, settings.zipCompressionLevel)
+                                }
+                                Text(saveLabel)
+                            }
+                        }
                     }
                 }
             }
@@ -251,10 +277,55 @@ fun EditorScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            TabRow(selectedTabIndex = tabIndex) {
-                Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text(stringResource(R.string.editor_tab_basic)) })
-                Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text(stringResource(R.string.editor_tab_details)) })
-                Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text(stringResource(R.string.editor_tab_pages, editor.pageNames.size)) })
+            val isEInk = LocalEInkMode.current
+            if (isEInk) {
+                val tabTitles = listOf(
+                    stringResource(R.string.editor_tab_basic),
+                    stringResource(R.string.editor_tab_details),
+                    stringResource(R.string.editor_tab_pages, editor.pageNames.size),
+                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        tabTitles.forEachIndexed { idx, title ->
+                            val selected = tabIndex == idx
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { tabIndex = idx },
+                            ) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                        ),
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
+            } else {
+                TabRow(selectedTabIndex = tabIndex) {
+                    Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text(stringResource(R.string.editor_tab_basic)) })
+                    Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text(stringResource(R.string.editor_tab_details)) })
+                    Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text(stringResource(R.string.editor_tab_pages, editor.pageNames.size)) })
+                }
             }
 
             when (tabIndex) {
@@ -339,7 +410,7 @@ fun EditorScreen(
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(stringResource(R.string.editor_delete_confirm_title)) },
             text = { Text(stringResource(R.string.editor_delete_confirm_message)) },
@@ -350,7 +421,10 @@ fun EditorScreen(
                 }) { Text(stringResource(R.string.action_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text(stringResource(R.string.action_cancel)) }
+                EInkDismissButton(
+                    onClick = { showDeleteConfirm = false },
+                    text = stringResource(R.string.action_cancel),
+                )
             },
         )
     }
@@ -364,7 +438,7 @@ fun EditorScreen(
             useTitleForOneshot = settings.useTitleForOneshotRename,
         )
         var newName by remember(suggested) { mutableStateOf(suggested) }
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showRenameDialog = false },
             title = { Text(stringResource(R.string.editor_rename_title)) },
             text = {
@@ -389,7 +463,10 @@ fun EditorScreen(
                 ) { Text(stringResource(R.string.action_change)) }
             },
             dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) { Text(stringResource(R.string.action_cancel)) }
+                EInkDismissButton(
+                    onClick = { showRenameDialog = false },
+                    text = stringResource(R.string.action_cancel),
+                )
             },
         )
     }
@@ -402,15 +479,12 @@ private fun BasicInfoTab(
     onDraftChange: ((ComicInfo) -> ComicInfo) -> Unit,
     onParseFilename: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // Card 1: Cover & core identity
-        Card(modifier = Modifier.fillMaxWidth()) {
+    val isEInk = LocalEInkMode.current
+    val cardBorder = eInkCardBorder(isEInk)
+    var eInkPage by rememberSaveable { mutableIntStateOf(0) }
+
+    val basicCard: @Composable () -> Unit = {
+        Card(modifier = Modifier.fillMaxWidth(), border = cardBorder) {
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -513,9 +587,10 @@ private fun BasicInfoTab(
                 )
             }
         }
+    }
 
-        // Card 2: Publication & classification
-        Card(modifier = Modifier.fillMaxWidth()) {
+    val publicationCard: @Composable () -> Unit = {
+        Card(modifier = Modifier.fillMaxWidth(), border = cardBorder) {
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -603,9 +678,10 @@ private fun BasicInfoTab(
                 }
             }
         }
+    }
 
-        // Card 3: Summary & notes
-        Card(modifier = Modifier.fillMaxWidth()) {
+    val summaryNotesCard: @Composable () -> Unit = {
+        Card(modifier = Modifier.fillMaxWidth(), border = cardBorder) {
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -634,6 +710,51 @@ private fun BasicInfoTab(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+        }
+    }
+
+    if (isEInk) {
+        val safePage = eInkPage.coerceIn(0, 2)
+        val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val eInkScrollState = rememberScrollState()
+        LaunchedEffect(isImeVisible, safePage) {
+            if (!isImeVisible) eInkScrollState.scrollTo(0)
+        }
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(eInkScrollState, enabled = isImeVisible)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (safePage) {
+                    0 -> basicCard()
+                    1 -> publicationCard()
+                    else -> summaryNotesCard()
+                }
+            }
+            if (!isImeVisible) {
+                EInkPagerBar(
+                    currentPage = safePage,
+                    totalPages = 3,
+                    onPrev = { eInkPage = (safePage + 2) % 3 },
+                    onNext = { eInkPage = (safePage + 1) % 3 },
+                )
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            basicCard()
+            publicationCard()
+            summaryNotesCard()
         }
     }
 }
@@ -678,6 +799,10 @@ private fun CreditsAndDetailsTab(
     info: ComicInfo,
     onDraftChange: ((ComicInfo) -> ComicInfo) -> Unit,
 ) {
+    val isEInk = LocalEInkMode.current
+    val cardBorder = eInkCardBorder(isEInk)
+    var eInkPage by rememberSaveable(itemUri.toString()) { mutableIntStateOf(0) }
+
     val otherCreditsFilledCount = listOf(
         info.inker,
         info.colorist,
@@ -703,15 +828,8 @@ private fun CreditsAndDetailsTab(
     var storyTagsExpanded by rememberSaveable(itemUri.toString()) { mutableStateOf(storyTagsFilledCount > 0) }
     var otherInfoExpanded by rememberSaveable(itemUri.toString()) { mutableStateOf(otherInfoFilledCount > 0) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // Card 1: Credits (Author always visible + collapsible Other Credits)
-        Card(modifier = Modifier.fillMaxWidth()) {
+    val creditsCard: @Composable () -> Unit = {
+        Card(modifier = Modifier.fillMaxWidth(), border = cardBorder) {
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -727,68 +845,129 @@ private fun CreditsAndDetailsTab(
                     resetKey = itemUri,
                     onChange = { w, p -> onDraftChange { it.copy(writer = w, penciller = p) } },
                 )
-                HorizontalDivider()
-                CollapsibleSectionHeader(
-                    title = stringResource(R.string.editor_section_other_credits),
-                    filledCount = otherCreditsFilledCount,
-                    expanded = otherCreditsExpanded,
-                    onToggle = { otherCreditsExpanded = !otherCreditsExpanded },
-                    isSubHeader = true,
-                )
-                AnimatedVisibility(visible = otherCreditsExpanded) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                if (!isEInk) {
+                    HorizontalDivider()
+                    CollapsibleSectionHeader(
+                        title = stringResource(R.string.editor_section_other_credits),
+                        filledCount = otherCreditsFilledCount,
+                        expanded = otherCreditsExpanded,
+                        onToggle = { otherCreditsExpanded = !otherCreditsExpanded },
+                        isSubHeader = true,
+                    )
+                    if (otherCreditsExpanded) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                EditorTextField(
+                                    value = info.inker,
+                                    onValueChange = { v -> onDraftChange { it.copy(inker = v) } },
+                                    label = stringResource(R.string.editor_field_inker),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                EditorTextField(
+                                    value = info.colorist,
+                                    onValueChange = { v -> onDraftChange { it.copy(colorist = v) } },
+                                    label = stringResource(R.string.editor_field_colorist),
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                EditorTextField(
+                                    value = info.letterer,
+                                    onValueChange = { v -> onDraftChange { it.copy(letterer = v) } },
+                                    label = stringResource(R.string.editor_field_letterer),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                EditorTextField(
+                                    value = info.coverArtist,
+                                    onValueChange = { v -> onDraftChange { it.copy(coverArtist = v) } },
+                                    label = stringResource(R.string.editor_field_cover_artist),
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                             EditorTextField(
-                                value = info.inker,
-                                onValueChange = { v -> onDraftChange { it.copy(inker = v) } },
-                                label = stringResource(R.string.editor_field_inker),
-                                modifier = Modifier.weight(1f),
-                            )
-                            EditorTextField(
-                                value = info.colorist,
-                                onValueChange = { v -> onDraftChange { it.copy(colorist = v) } },
-                                label = stringResource(R.string.editor_field_colorist),
-                                modifier = Modifier.weight(1f),
+                                value = info.editor,
+                                onValueChange = { v -> onDraftChange { it.copy(editor = v) } },
+                                label = stringResource(R.string.editor_field_editor),
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            EditorTextField(
-                                value = info.letterer,
-                                onValueChange = { v -> onDraftChange { it.copy(letterer = v) } },
-                                label = stringResource(R.string.editor_field_letterer),
-                                modifier = Modifier.weight(1f),
-                            )
-                            EditorTextField(
-                                value = info.coverArtist,
-                                onValueChange = { v -> onDraftChange { it.copy(coverArtist = v) } },
-                                label = stringResource(R.string.editor_field_cover_artist),
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        EditorTextField(
-                            value = info.editor,
-                            onValueChange = { v -> onDraftChange { it.copy(editor = v) } },
-                            label = stringResource(R.string.editor_field_editor),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
                     }
                 }
             }
         }
+    }
 
-        // Card 2: Story & Tags (collapsible)
-        Card(modifier = Modifier.fillMaxWidth()) {
+    val otherCreditsCard: @Composable () -> Unit = {
+        Card(modifier = Modifier.fillMaxWidth(), border = cardBorder) {
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                CollapsibleSectionHeader(
-                    title = stringResource(R.string.editor_section_extra),
-                    filledCount = storyTagsFilledCount,
-                    expanded = storyTagsExpanded,
-                    onToggle = { storyTagsExpanded = !storyTagsExpanded },
+                Text(
+                    text = stringResource(R.string.editor_section_other_credits),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                 )
-                AnimatedVisibility(visible = storyTagsExpanded) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    EditorTextField(
+                        value = info.inker,
+                        onValueChange = { v -> onDraftChange { it.copy(inker = v) } },
+                        label = stringResource(R.string.editor_field_inker),
+                        modifier = Modifier.weight(1f),
+                    )
+                    EditorTextField(
+                        value = info.colorist,
+                        onValueChange = { v -> onDraftChange { it.copy(colorist = v) } },
+                        label = stringResource(R.string.editor_field_colorist),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    EditorTextField(
+                        value = info.letterer,
+                        onValueChange = { v -> onDraftChange { it.copy(letterer = v) } },
+                        label = stringResource(R.string.editor_field_letterer),
+                        modifier = Modifier.weight(1f),
+                    )
+                    EditorTextField(
+                        value = info.coverArtist,
+                        onValueChange = { v -> onDraftChange { it.copy(coverArtist = v) } },
+                        label = stringResource(R.string.editor_field_cover_artist),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                EditorTextField(
+                    value = info.editor,
+                    onValueChange = { v -> onDraftChange { it.copy(editor = v) } },
+                    label = stringResource(R.string.editor_field_editor),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    val storyTagsCard: @Composable () -> Unit = {
+        val showStoryBody = isEInk || storyTagsExpanded
+        Card(modifier = Modifier.fillMaxWidth(), border = cardBorder) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (isEInk) {
+                    Text(
+                        text = stringResource(R.string.editor_section_extra),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                } else {
+                    CollapsibleSectionHeader(
+                        title = stringResource(R.string.editor_section_extra),
+                        filledCount = storyTagsFilledCount,
+                        expanded = storyTagsExpanded,
+                        onToggle = { storyTagsExpanded = !storyTagsExpanded },
+                    )
+                }
+                if (showStoryBody) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             EditorTextField(
@@ -843,20 +1022,30 @@ private fun CreditsAndDetailsTab(
                 }
             }
         }
+    }
 
-        // Card 3: Other Info (collapsible)
-        Card(modifier = Modifier.fillMaxWidth()) {
+    val otherInfoCard: @Composable () -> Unit = {
+        val showOtherBody = isEInk || otherInfoExpanded
+        Card(modifier = Modifier.fillMaxWidth(), border = cardBorder) {
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                CollapsibleSectionHeader(
-                    title = stringResource(R.string.editor_section_other_info),
-                    filledCount = otherInfoFilledCount,
-                    expanded = otherInfoExpanded,
-                    onToggle = { otherInfoExpanded = !otherInfoExpanded },
-                )
-                AnimatedVisibility(visible = otherInfoExpanded) {
+                if (isEInk) {
+                    Text(
+                        text = stringResource(R.string.editor_section_other_info),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                } else {
+                    CollapsibleSectionHeader(
+                        title = stringResource(R.string.editor_section_other_info),
+                        filledCount = otherInfoFilledCount,
+                        expanded = otherInfoExpanded,
+                        onToggle = { otherInfoExpanded = !otherInfoExpanded },
+                    )
+                }
+                if (showOtherBody) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         EditorTextField(
                             value = info.scanInformation,
@@ -873,6 +1062,53 @@ private fun CreditsAndDetailsTab(
                     }
                 }
             }
+        }
+    }
+
+    if (isEInk) {
+        val totalDetailsPages = 4
+        val safePage = eInkPage.coerceIn(0, totalDetailsPages - 1)
+        val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val eInkScrollState = rememberScrollState()
+        LaunchedEffect(isImeVisible, safePage) {
+            if (!isImeVisible) eInkScrollState.scrollTo(0)
+        }
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(eInkScrollState, enabled = isImeVisible)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (safePage) {
+                    0 -> creditsCard()
+                    1 -> otherCreditsCard()
+                    2 -> storyTagsCard()
+                    else -> otherInfoCard()
+                }
+            }
+            if (!isImeVisible) {
+                EInkPagerBar(
+                    currentPage = safePage,
+                    totalPages = totalDetailsPages,
+                    onPrev = { eInkPage = (safePage - 1 + totalDetailsPages) % totalDetailsPages },
+                    onNext = { eInkPage = (safePage + 1) % totalDetailsPages },
+                )
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            creditsCard()
+            storyTagsCard()
+            otherInfoCard()
         }
     }
 }
@@ -914,17 +1150,30 @@ private fun PagesTab(
         }
     }
     var showRangeDialog by remember { mutableStateOf(false) }
-    var showBatchTypeMenu by remember { mutableStateOf(false) }
+    var showBatchTypeDialog by remember { mutableStateOf(false) }
+    var showEInkBatchControlsDialog by remember { mutableStateOf(false) }
+    var attrDialogPageIndex by remember { mutableStateOf<Int?>(null) }
     var showSequentialRenameDialog by remember { mutableStateOf(false) }
     var bookmarkDialogPageIndex by remember { mutableStateOf<Int?>(null) }
 
+    val isEInk = LocalEInkMode.current
     Column(modifier = Modifier.fillMaxSize()) {
         // Sticky top action bar for batch page attribute editing, bulk bookmarks & sequential filename renumbering
-        Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = if (isEInk) 0.dp else 2.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 AnimatedContent(
                     targetState = batchMode,
-                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                    transitionSpec = {
+                        if (isEInk) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                        }
+                    },
                     label = "pages_hint_banner",
                 ) { inBatchMode ->
                     Text(
@@ -943,11 +1192,15 @@ private fun PagesTab(
                 AnimatedContent(
                     targetState = batchMode,
                     transitionSpec = {
-                        (fadeIn(animationSpec = tween(220)) + expandVertically(animationSpec = tween(220), expandFrom = Alignment.Top))
-                            .togetherWith(
-                                fadeOut(animationSpec = tween(160)) + shrinkVertically(animationSpec = tween(200), shrinkTowards = Alignment.Top),
-                            )
-                            .using(SizeTransform(clip = true))
+                        if (isEInk) {
+                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                        } else {
+                            (fadeIn(animationSpec = tween(220)) + expandVertically(animationSpec = tween(220), expandFrom = Alignment.Top))
+                                .togetherWith(
+                                    fadeOut(animationSpec = tween(160)) + shrinkVertically(animationSpec = tween(200), shrinkTowards = Alignment.Top),
+                                )
+                                .using(SizeTransform(clip = true))
+                        }
                     },
                     label = "pages_batch_mode_bar",
                 ) { inBatchMode ->
@@ -958,16 +1211,70 @@ private fun PagesTab(
                                 .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            FilledTonalButton(
-                                onClick = {
-                                    onBatchModeChange(true)
-                                    selectedIndices = emptySet()
-                                },
-                                modifier = Modifier.fillMaxWidth(),
+                            if (isEInk) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onBatchModeChange(true)
+                                        selectedIndices = emptySet()
+                                    },
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(Icons.Default.Checklist, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.pages_btn_batch_edit), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            } else {
+                                FilledTonalButton(
+                                    onClick = {
+                                        onBatchModeChange(true)
+                                        selectedIndices = emptySet()
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(Icons.Default.Checklist, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.pages_btn_batch_edit), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    } else if (isEInk) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.pages_batch_header, selectedIndices.size, pageCount),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Default.Checklist, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.pages_btn_batch_edit), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                OutlinedButton(
+                                    onClick = { showEInkBatchControlsDialog = true },
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                ) {
+                                    Text(stringResource(R.string.library_batch_actions_btn))
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        onBatchModeChange(false)
+                                        selectedIndices = emptySet()
+                                    },
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                ) {
+                                    Text(stringResource(R.string.action_done))
+                                }
                             }
                         }
                     } else {
@@ -1058,79 +1365,15 @@ private fun PagesTab(
                             )
                         }
 
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            Button(
-                                onClick = { showBatchTypeMenu = true },
-                                enabled = selectedIndices.isNotEmpty(),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(stringResource(R.string.pages_btn_apply_type, selectedIndices.size))
-                                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                            }
-                            DropdownMenu(
-                                expanded = showBatchTypeMenu,
-                                onDismissRequest = { showBatchTypeMenu = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.pages_type_clear)) },
-                                    onClick = {
-                                        showBatchTypeMenu = false
-                                        onReplaceAllPages(
-                                            PageBatchHelper.applyTypeToSelection(normalizedPages, pageCount, selectedIndices, ""),
-                                        )
-                                        selectedIndices = emptySet()
-                                    },
-                                )
-                                PageType.entries.forEach { pt ->
-                                    DropdownMenuItem(
-                                        text = { Text(pt.localizedLabel()) },
-                                        onClick = {
-                                            showBatchTypeMenu = false
-                                            onReplaceAllPages(
-                                                PageBatchHelper.applyTypeToSelection(
-                                                    normalizedPages,
-                                                    pageCount,
-                                                    selectedIndices,
-                                                    pt.xmlValue,
-                                                ),
-                                            )
-                                            selectedIndices = emptySet()
-                                        },
-                                    )
-                                }
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.pages_double_set_batch)) },
-                                    onClick = {
-                                        showBatchTypeMenu = false
-                                        onReplaceAllPages(
-                                            PageBatchHelper.applyDoublePageToSelection(
-                                                normalizedPages,
-                                                pageCount,
-                                                selectedIndices,
-                                                true,
-                                            ),
-                                        )
-                                        selectedIndices = emptySet()
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.pages_double_clear_batch)) },
-                                    onClick = {
-                                        showBatchTypeMenu = false
-                                        onReplaceAllPages(
-                                            PageBatchHelper.applyDoublePageToSelection(
-                                                normalizedPages,
-                                                pageCount,
-                                                selectedIndices,
-                                                null,
-                                            ),
-                                        )
-                                        selectedIndices = emptySet()
-                                    },
-                                )
-                            }
-                            }
+                        Button(
+                            onClick = { showBatchTypeDialog = true },
+                            enabled = selectedIndices.isNotEmpty(),
+                            colors = eInkPrimaryButtonColors(isEInk),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.pages_btn_apply_type, selectedIndices.size))
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
                         }
                     }
                 }
@@ -1138,9 +1381,30 @@ private fun PagesTab(
         }
         HorizontalDivider()
 
+        val density = LocalDensity.current
         val listState = rememberLazyListState()
         var fastScrollIndicator by remember { mutableStateOf<FastScrollIndicator?>(null) }
         var listContainerHeightPx by remember { mutableIntStateOf(0) }
+        var measuredRowHeightPx by remember(showThumbnails) { mutableIntStateOf(0) }
+        var eInkPagesPage by rememberSaveable(itemUri.toString()) { mutableIntStateOf(0) }
+
+        val rowSpacingPx = with(density) { 4.dp.toPx() }
+        val estimatedPageRowPx = with(density) { (if (showThumbnails) 85f else 72f).dp.toPx() }
+        val effectiveRowHeightPx = if (measuredRowHeightPx > 0) {
+            measuredRowHeightPx + rowSpacingPx
+        } else {
+            estimatedPageRowPx
+        }
+        val pagesPerScreen = if (isEInk && listContainerHeightPx > 0) {
+            ((listContainerHeightPx + rowSpacingPx) / effectiveRowHeightPx).toInt().coerceAtLeast(3)
+        } else {
+            8
+        }
+        val totalEInkPages = ((pageCount + pagesPerScreen - 1) / pagesPerScreen).coerceAtLeast(1)
+        val safeEInkPagesPage = eInkPagesPage.coerceIn(0, totalEInkPages - 1)
+        val visibleStartIdx = if (isEInk) safeEInkPagesPage * pagesPerScreen else 0
+        val visibleEndIdx = if (isEInk) minOf(visibleStartIdx + pagesPerScreen, pageCount) else pageCount
+        val visibleCount = (visibleEndIdx - visibleStartIdx).coerceAtLeast(0)
 
         Box(
             modifier = Modifier
@@ -1151,17 +1415,30 @@ private fun PagesTab(
             Row(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,
+                    userScrollEnabled = !isEInk,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    itemsIndexed(pageNames) { idx, entryName ->
+                    items(count = visibleCount, key = { offset -> visibleStartIdx + offset }) { offset ->
+                val idx = visibleStartIdx + offset
+                val entryName = pageNames[idx]
                 val pageInfo = normalizedPages[idx]
-                var typeExpanded by remember { mutableStateOf(false) }
                 val hasBookmark = pageInfo.bookmark.isNotBlank()
                 val isSelected = idx in selectedIndices
 
+                Column(
+                    modifier = if (offset == 0 && isEInk) {
+                        Modifier.onSizeChanged { size ->
+                            if (size.height > 0 && size.height != measuredRowHeightPx) {
+                                measuredRowHeightPx = size.height
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
+                ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1259,7 +1536,13 @@ private fun PagesTab(
                     }
                     AnimatedContent(
                         targetState = batchMode,
-                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                        transitionSpec = {
+                            if (isEInk) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else {
+                                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                            }
+                        },
                         label = "page_row_trailing",
                     ) { inBatchMode ->
                         val normalLabel = stringResource(R.string.pages_type_normal)
@@ -1279,49 +1562,15 @@ private fun PagesTab(
                                 )
                             }
                         } else {
-                            Box {
-                                TextButton(onClick = { typeExpanded = true }) {
-                                    Text(pageInfo.type.ifBlank { normalLabel })
-                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                                }
-                                DropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.pages_type_none)) },
-                                        onClick = {
-                                            typeExpanded = false
-                                            onUpdatePage(idx, pageInfo.copy(type = ""))
-                                        },
-                                    )
-                                    PageType.entries.forEach { pt ->
-                                        DropdownMenuItem(
-                                            text = { Text(pt.localizedLabel()) },
-                                            onClick = {
-                                                typeExpanded = false
-                                                onUpdatePage(idx, pageInfo.copy(type = pt.xmlValue))
-                                            },
-                                        )
-                                    }
-                                    HorizontalDivider()
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                stringResource(
-                                                    if (pageInfo.doublePage == true) R.string.pages_double_clear else R.string.pages_double_set,
-                                                ),
-                                            )
-                                        },
-                                        onClick = {
-                                            typeExpanded = false
-                                            val next = if (pageInfo.doublePage == true) null else true
-                                            onUpdatePage(idx, pageInfo.copy(doublePage = next))
-                                        },
-                                    )
-                                }
+                            TextButton(onClick = { attrDialogPageIndex = idx }) {
+                                Text(pageInfo.type.ifBlank { normalLabel })
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                             }
                         }
                     }
                 }
                 HorizontalDivider()
+                }
             }
                 }
                 val bookmarkMarkerFractions = remember(normalizedPages, pageCount) {
@@ -1332,18 +1581,19 @@ private fun PagesTab(
                         totalItems = pageCount,
                     )
                 }
-                LazyListFastScrollbar(
-                    listState = listState,
-                    totalItems = pageCount,
-                    onIndicatorChange = { fastScrollIndicator = it },
-                    modifier = Modifier.fillMaxHeight(),
-                    markerFractions = bookmarkMarkerFractions,
-                )
+                if (!isEInk) {
+                    LazyListFastScrollbar(
+                        listState = listState,
+                        totalItems = pageCount,
+                        onIndicatorChange = { fastScrollIndicator = it },
+                        modifier = Modifier.fillMaxHeight(),
+                        markerFractions = bookmarkMarkerFractions,
+                    )
+                }
             }
 
-            val indicator = fastScrollIndicator
+            val indicator = if (isEInk) null else fastScrollIndicator
             if (indicator != null) {
-                val density = LocalDensity.current
                 val pillHalfHeightPx = with(density) { 16.dp.toPx() }
                 val topMarginPx = with(density) { 8.dp.toPx() }
                 val maxY = (listContainerHeightPx - pillHalfHeightPx * 2f - topMarginPx)
@@ -1368,6 +1618,192 @@ private fun PagesTab(
                 }
             }
         }
+        if (isEInk) {
+            EInkPagerBar(
+                currentPage = safeEInkPagesPage,
+                totalPages = totalEInkPages,
+                onPrev = { eInkPagesPage = (safeEInkPagesPage - 1 + totalEInkPages) % totalEInkPages },
+                onNext = { eInkPagesPage = (safeEInkPagesPage + 1) % totalEInkPages },
+            )
+        }
+    }
+
+    val editingAttrIdx = attrDialogPageIndex
+    if (editingAttrIdx != null && editingAttrIdx in 0 until pageCount) {
+        val currentInfo = normalizedPages[editingAttrIdx]
+        PageAttributePickerDialog(
+            title = stringResource(R.string.pages_attr_dialog_title, editingAttrIdx + 1),
+            currentType = currentInfo.type,
+            currentDoublePage = currentInfo.doublePage == true,
+            isBatchMode = false,
+            onSelectType = { xmlValue ->
+                attrDialogPageIndex = null
+                onUpdatePage(editingAttrIdx, currentInfo.copy(type = xmlValue))
+            },
+            onSetDoublePage = { enabled ->
+                attrDialogPageIndex = null
+                onUpdatePage(editingAttrIdx, currentInfo.copy(doublePage = if (enabled) true else null))
+            },
+            onDismiss = { attrDialogPageIndex = null },
+        )
+    }
+
+    if (showEInkBatchControlsDialog && batchMode) {
+        val outlineColor = MaterialTheme.colorScheme.outline
+        AppAlertDialog(
+            onDismissRequest = { showEInkBatchControlsDialog = false },
+            title = { Text(stringResource(R.string.pages_batch_header, selectedIndices.size, pageCount)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                selectedIndices = if (selectedIndices.size == pageCount) {
+                                    emptySet()
+                                } else {
+                                    (0 until pageCount).toSet()
+                                }
+                                showEInkBatchControlsDialog = false
+                            },
+                            border = BorderStroke(1.dp, outlineColor),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (selectedIndices.size == pageCount) R.string.action_deselect_all else R.string.action_select_all,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                showEInkBatchControlsDialog = false
+                                showRangeDialog = true
+                            },
+                            border = BorderStroke(1.dp, outlineColor),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.pages_chip_range),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showEInkBatchControlsDialog = false
+                            val (updated, _) = PageBatchHelper.fillEmptyTypesWithStory(normalizedPages, pageCount)
+                            onReplaceAllPages(updated)
+                        },
+                        enabled = emptyTypeCount > 0,
+                        border = BorderStroke(1.dp, outlineColor),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.pages_chip_fill_story, emptyTypeCount),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showEInkBatchControlsDialog = false
+                            onOpenBatchBookmark()
+                        },
+                        border = BorderStroke(1.dp, outlineColor),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.pages_btn_bookmarks),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showEInkBatchControlsDialog = false
+                            if (pendingSequentialPageRename) {
+                                onSetSequentialPageRename(false)
+                            } else {
+                                showSequentialRenameDialog = true
+                            }
+                        },
+                        border = BorderStroke(1.dp, outlineColor),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (pendingSequentialPageRename) {
+                                    R.string.pages_chip_renumber_files_pending
+                                } else {
+                                    R.string.pages_chip_renumber_files
+                                },
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    HorizontalDivider(color = outlineColor)
+                    Button(
+                        onClick = {
+                            showEInkBatchControlsDialog = false
+                            showBatchTypeDialog = true
+                        },
+                        enabled = selectedIndices.isNotEmpty(),
+                        colors = eInkPrimaryButtonColors(isEInk),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.pages_btn_apply_type, selectedIndices.size),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                EInkDismissButton(
+                    onClick = { showEInkBatchControlsDialog = false },
+                    text = stringResource(R.string.action_close),
+                )
+            },
+        )
+    }
+
+    if (showBatchTypeDialog && selectedIndices.isNotEmpty()) {
+        PageAttributePickerDialog(
+            title = stringResource(R.string.pages_btn_apply_type, selectedIndices.size),
+            currentType = null,
+            currentDoublePage = null,
+            isBatchMode = true,
+            onSelectType = { xmlValue ->
+                showBatchTypeDialog = false
+                onReplaceAllPages(
+                    PageBatchHelper.applyTypeToSelection(normalizedPages, pageCount, selectedIndices, xmlValue),
+                )
+                selectedIndices = emptySet()
+            },
+            onSetDoublePage = { enabled ->
+                showBatchTypeDialog = false
+                onReplaceAllPages(
+                    PageBatchHelper.applyDoublePageToSelection(
+                        normalizedPages,
+                        pageCount,
+                        selectedIndices,
+                        if (enabled) true else null,
+                    ),
+                )
+                selectedIndices = emptySet()
+            },
+            onDismiss = { showBatchTypeDialog = false },
+        )
     }
 
     if (showRangeDialog) {
@@ -1384,7 +1820,7 @@ private fun PagesTab(
     if (showSequentialRenameDialog) {
         val plannedPairs = remember(pageNames) { CbzArchive.planSequentialPageRenames(pageNames) }
         val needsRename = remember(plannedPairs) { plannedPairs.any { (old, new) -> old != new } }
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showSequentialRenameDialog = false },
             title = { Text(stringResource(R.string.pages_renumber_dialog_title)) },
             text = {
@@ -1465,9 +1901,10 @@ private fun PagesTab(
             },
             dismissButton = {
                 if (needsRename) {
-                    TextButton(onClick = { showSequentialRenameDialog = false }) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
+                    EInkDismissButton(
+                        onClick = { showSequentialRenameDialog = false },
+                        text = stringResource(R.string.action_cancel),
+                    )
                 }
             },
         )
@@ -1503,7 +1940,8 @@ private fun PageBookmarkDialog(
     var bookmarkName by remember(pageNumber, existingBookmark) { mutableStateOf(existingBookmark) }
     val hasExisting = existingBookmark.isNotBlank()
 
-    AlertDialog(
+    val isEInk = LocalEInkMode.current
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.pages_bookmark_dialog_title, pageNumber)) },
         text = {
@@ -1537,14 +1975,16 @@ private fun PageBookmarkDialog(
             Button(
                 onClick = { onSave(bookmarkName) },
                 enabled = bookmarkName.isNotBlank(),
+                colors = eInkPrimaryButtonColors(isEInk),
             ) {
                 Text(stringResource(R.string.action_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
+            EInkDismissButton(
+                onClick = onDismiss,
+                text = stringResource(R.string.action_cancel),
+            )
         },
     )
 }
@@ -1600,12 +2040,18 @@ private fun PageImagePreviewDialog(
     onLoad: suspend (Uri, String) -> Bitmap?,
     onDismiss: () -> Unit,
 ) {
+    val isEInk = LocalEInkMode.current
     var currentIndex by rememberSaveable(uri.toString(), initialIndex) {
         mutableIntStateOf(initialIndex.coerceIn(0, (pageNames.size - 1).coerceAtLeast(0)))
     }
+    var shownIndex by remember(uri.toString(), initialIndex) {
+        mutableIntStateOf(currentIndex)
+    }
     val entryName = pageNames.getOrNull(currentIndex) ?: return
-    val displayEntryName = displayPageNames.getOrNull(currentIndex) ?: entryName
-    val currentPageInfo = pages.firstOrNull { it.image == currentIndex }
+    val headerIndex = if (isEInk) shownIndex else currentIndex
+    val headerEntryName = pageNames.getOrNull(headerIndex) ?: entryName
+    val displayEntryName = displayPageNames.getOrNull(headerIndex) ?: headerEntryName
+    val currentPageInfo = pages.firstOrNull { it.image == headerIndex }
     val doubleShortLabel = stringResource(R.string.pages_double_short)
     val bookmarkName = currentPageInfo?.bookmark?.trim().orEmpty()
     val pageAttrText = buildList {
@@ -1627,6 +2073,7 @@ private fun PageImagePreviewDialog(
         loadFailed = false
         val loaded = onLoad(uri, entryName)
         displayedBitmap = loaded
+        shownIndex = currentIndex
         loadFailed = loaded == null
         loading = false
     }
@@ -1636,7 +2083,7 @@ private fun PageImagePreviewDialog(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.6f))
+            .background(if (isEInk) MaterialTheme.colorScheme.surface else Color.Black.copy(alpha = 0.6f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1648,7 +2095,9 @@ private fun PageImagePreviewDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(20.dp),
-            tonalElevation = 6.dp,
+            color = MaterialTheme.colorScheme.surface,
+            border = if (isEInk) BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline) else null,
+            tonalElevation = if (isEInk) 0.dp else 6.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 720.dp)
@@ -1673,7 +2122,7 @@ private fun PageImagePreviewDialog(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = "#${currentIndex + 1} / ${pageNames.size} · ${displayEntryName.substringAfterLast('/')}",
+                                text = "#${headerIndex + 1} / ${pageNames.size} · ${displayEntryName.substringAfterLast('/')}",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -1783,7 +2232,14 @@ private fun PageImagePreviewDialog(
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
                             )
-                            loading -> CircularProgressIndicator()
+                            loading -> if (isEInk) {
+                                Text(
+                                    text = stringResource(R.string.preview_loading),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            } else {
+                                CircularProgressIndicator()
+                            }
                             loadFailed -> Text(stringResource(R.string.preview_load_failed))
                         }
                     }
@@ -1798,6 +2254,189 @@ private fun PageImagePreviewDialog(
                             contentDescription = stringResource(if (isRtl) R.string.preview_cd_prev else R.string.preview_cd_next),
                             modifier = Modifier.size(30.dp),
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * KOReader-style 3x4 grid popup for selecting ComicInfo page attributes,
+ * with a dedicated bottom row for DoublePage setting.
+ */
+@Composable
+private fun PageAttributePickerDialog(
+    title: String,
+    currentType: String?,
+    currentDoublePage: Boolean?,
+    isBatchMode: Boolean,
+    onSelectType: (String) -> Unit,
+    onSetDoublePage: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val isEInk = LocalEInkMode.current
+    val outlineColor = MaterialTheme.colorScheme.outline
+    val typeCells: List<Pair<String, String>> = buildList {
+        add("" to stringResource(R.string.pages_type_normal))
+        PageType.entries.forEach { pt ->
+            add(pt.xmlValue to pt.shortLabel())
+        }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        DisableDialogWindowAnimationsIfEInk()
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = if (isEInk) BorderStroke(1.5.dp, outlineColor) else null,
+            tonalElevation = if (isEInk) 0.dp else 6.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.action_close),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                HorizontalDivider(color = if (isEInk) outlineColor else MaterialTheme.colorScheme.outlineVariant)
+
+                // 3x4 grid (4 rows x 3 columns = 12 page attributes)
+                typeCells.chunked(3).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        rowItems.forEach { (xmlValue, label) ->
+                            val isSelected = !isBatchMode && currentType != null && currentType.equals(xmlValue, ignoreCase = true)
+                            if (isSelected) {
+                                Button(
+                                    onClick = { onSelectType(xmlValue) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(42.dp),
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { onSelectType(xmlValue) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, if (isEInk) outlineColor else MaterialTheme.colorScheme.outlineVariant),
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(42.dp),
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                        repeat(3 - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = if (isEInk) outlineColor else MaterialTheme.colorScheme.outlineVariant)
+
+                // Bottom single row: DoublePage control
+                if (isBatchMode) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { onSetDoublePage(true) },
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (isEInk) outlineColor else MaterialTheme.colorScheme.outline),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.pages_double_set),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { onSetDoublePage(false) },
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (isEInk) outlineColor else MaterialTheme.colorScheme.outline),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.pages_double_clear),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                } else {
+                    val isDouble = currentDoublePage == true
+                    if (isDouble) {
+                        Button(
+                            onClick = { onSetDoublePage(false) },
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.pages_double_clear),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { onSetDoublePage(true) },
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (isEInk) outlineColor else MaterialTheme.colorScheme.outline),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.pages_double_set),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }

@@ -35,6 +35,7 @@ data class AppSettings(
     val previewFollowMangaDirection: Boolean = false,
     val appLanguage: String = AppLanguage.SYSTEM,
     val appTheme: String = AppTheme.SYSTEM,
+    val eInkMode: Boolean = false,
 )
 
 class AppPreferences(context: Context) {
@@ -63,6 +64,7 @@ class AppPreferences(context: Context) {
             previewFollowMangaDirection = prefs.getBoolean(KEY_PREVIEW_FOLLOW_MANGA_DIR, false),
             appLanguage = AppLanguage.normalize(prefs.getString(KEY_APP_LANGUAGE, AppLanguage.SYSTEM)),
             appTheme = AppTheme.normalize(prefs.getString(KEY_APP_THEME, AppTheme.SYSTEM)),
+            eInkMode = prefs.getBoolean(KEY_EINK_MODE, false),
         )
     }
 
@@ -92,6 +94,7 @@ class AppPreferences(context: Context) {
             .putBoolean(KEY_PREVIEW_FOLLOW_MANGA_DIR, settings.previewFollowMangaDirection)
             .putString(KEY_APP_LANGUAGE, AppLanguage.normalize(settings.appLanguage))
             .putString(KEY_APP_THEME, AppTheme.normalize(settings.appTheme))
+            .putBoolean(KEY_EINK_MODE, settings.eInkMode)
             .commit()
     }
 
@@ -114,5 +117,6 @@ class AppPreferences(context: Context) {
         private const val KEY_SHOW_LIBRARY_THUMBNAILS = "show_library_thumbnails"
         private const val KEY_SHOW_PAGE_LIST_THUMBNAILS = "show_page_list_thumbnails"
         private const val KEY_PREVIEW_FOLLOW_MANGA_DIR = "preview_follow_manga_direction"
+        private const val KEY_EINK_MODE = "eink_mode"
     }
 }

@@ -9,10 +9,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,14 +49,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -63,8 +70,14 @@ import com.cbztagger.app.R
 import com.cbztagger.app.data.AppLanguage
 import com.cbztagger.app.data.AppSettings
 import com.cbztagger.app.data.AppTheme
+import com.cbztagger.app.ui.components.AppAlertDialog
+import com.cbztagger.app.ui.components.EInkDismissButton
+import com.cbztagger.app.ui.components.EInkOptionPickerDialog
+import com.cbztagger.app.ui.components.EInkPagerBar
 import com.cbztagger.app.ui.components.RenameOptionsSection
 import com.cbztagger.app.ui.components.ZipCompressionControl
+import com.cbztagger.app.ui.components.eInkCardBorder
+import com.cbztagger.app.ui.theme.LocalEInkMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,6 +103,454 @@ fun SettingsScreen(
         }.getOrNull().orEmpty()
     }
     var showOpenSourceDialog by remember { mutableStateOf(false) }
+    val isEInk = LocalEInkMode.current
+    var eInkSettingsPage by rememberSaveable { mutableIntStateOf(0) }
+    val cardBorder = eInkCardBorder(isEInk)
+
+    val zipCard: @Composable () -> Unit = {
+        Card(modifier = Modifier.fillMaxWidth(), border = cardBorder) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_zip_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.settings_zip_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                ZipCompressionControl(
+                    level = settings.zipCompressionLevel,
+                    initialSliderLevel = settings.lastCompressionSliderLevel,
+                    onLevelChange = { newLevel ->
+                        onUpdateSettings(
+                            settings.copy(
+                                zipCompressionLevel = newLevel,
+                                lastCompressionSliderLevel = if (newLevel in 0..9) {
+                                    newLevel
+                                } else {
+                                    settings.lastCompressionSliderLevel
+                                },
+                            ),
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    val externalCard: @Composable () -> Unit = {
+        Card(modifier = Modifier.fillMaxWidth(), border = cardBorder) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_external_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = stringResource(R.string.settings_external_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = onPickExternalFolder,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = settings.externalImportFolderName
+                            ?: stringResource(R.string.settings_external_unset),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_external_sequential_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_external_sequential_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = settings.sequentialRenameOnExternalImport,
+                        onCheckedChange = { checked ->
+                            onUpdateSettings(settings.copy(sequentialRenameOnExternalImport = checked))
+                        },
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_external_delete_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_external_delete_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = settings.deleteExternalSourceAfterImport,
+                        onCheckedChange = { checked ->
+                            onUpdateSettings(settings.copy(deleteExternalSourceAfterImport = checked))
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    val listsPreviewCard: @Composable () -> Unit = {
+        Card(modifier = Modifier.fillMaxWidth(), border = cardBorder) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_pages_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_library_thumbnails_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_library_thumbnails_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = settings.showLibraryThumbnails,
+                        onCheckedChange = { checked ->
+                            onUpdateSettings(settings.copy(showLibraryThumbnails = checked))
+                        },
+                    )
+                }
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_thumbnails_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_thumbnails_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = settings.showPageListThumbnails,
+                        onCheckedChange = { checked ->
+                            onUpdateSettings(settings.copy(showPageListThumbnails = checked))
+                        },
+                    )
+                }
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_manga_dir_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_manga_dir_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = settings.previewFollowMangaDirection,
+                        onCheckedChange = { checked ->
+                            onUpdateSettings(settings.copy(previewFollowMangaDirection = checked))
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    val renameCard: @Composable () -> Unit = {
+        Card(modifier = Modifier.fillMaxWidth(), border = cardBorder) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_rename_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                RenameOptionsSection(
+                    template = settings.renameTemplate,
+                    onTemplateChange = { onUpdateSettings(settings.copy(renameTemplate = it)) },
+                    templateLabel = stringResource(R.string.settings_rename_template_label),
+                    issuePadding = settings.issuePadding,
+                    onIssuePaddingChange = { onUpdateSettings(settings.copy(issuePadding = it)) },
+                    smartCleanup = settings.smartCleanup,
+                    onSmartCleanupChange = { onUpdateSettings(settings.copy(smartCleanup = it)) },
+                    useTitleForOneshot = settings.useTitleForOneshotRename,
+                    onUseTitleForOneshotChange = {
+                        onUpdateSettings(settings.copy(useTitleForOneshotRename = it))
+                    },
+                    useLocalizedPresetLabels = true,
+                    useSwitches = true,
+                    showPresets = false,
+                )
+            }
+        }
+    }
+
+    val themeLanguageCard: @Composable () -> Unit = {
+        Card(modifier = Modifier.fillMaxWidth(), border = cardBorder) {
+            val languageOptions = listOf(
+                AppLanguage.SYSTEM to stringResource(R.string.settings_language_system),
+                AppLanguage.KOREAN to "한국어",
+                AppLanguage.ENGLISH to "English",
+            )
+            val themeOptions = if (isEInk) {
+                listOf(
+                    AppTheme.LIGHT to stringResource(R.string.settings_theme_light),
+                    AppTheme.DARK to stringResource(R.string.settings_theme_dark),
+                )
+            } else {
+                listOf(
+                    AppTheme.SYSTEM to stringResource(R.string.settings_theme_system),
+                    AppTheme.LIGHT to stringResource(R.string.settings_theme_light),
+                    AppTheme.DARK to stringResource(R.string.settings_theme_dark),
+                )
+            }
+            val effectiveThemeOption = if (isEInk && settings.appTheme != AppTheme.DARK) {
+                AppTheme.LIGHT
+            } else {
+                settings.appTheme
+            }
+            val languageLabel = languageOptions.firstOrNull { it.first == settings.appLanguage }?.second
+                ?: stringResource(R.string.settings_language_system)
+            val themeLabel = themeOptions.firstOrNull { it.first == effectiveThemeOption }?.second
+                ?: stringResource(if (isEInk) R.string.settings_theme_light else R.string.settings_theme_system)
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_theme_language_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    SettingsDropdownSelector(
+                        label = stringResource(R.string.settings_theme_title),
+                        selectedText = themeLabel,
+                        options = themeOptions.map { it.first },
+                        optionLabel = { mode ->
+                            themeOptions.firstOrNull { it.first == mode }?.second.orEmpty()
+                        },
+                        selectedOption = effectiveThemeOption,
+                        onSelect = { mode ->
+                            if (settings.appTheme != mode) {
+                                onUpdateSettings(settings.copy(appTheme = mode))
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    SettingsDropdownSelector(
+                        label = stringResource(R.string.settings_language_title),
+                        selectedText = languageLabel,
+                        options = languageOptions.map { it.first },
+                        optionLabel = { code ->
+                            languageOptions.firstOrNull { it.first == code }?.second.orEmpty()
+                        },
+                        selectedOption = settings.appLanguage,
+                        onSelect = { code ->
+                            if (settings.appLanguage != code) {
+                                onChangeLanguage(code)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_eink_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_eink_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = settings.eInkMode,
+                        onCheckedChange = { checked ->
+                            if (checked) {
+                                eInkSettingsPage = 4
+                                val nextTheme = if (settings.appTheme == AppTheme.DARK) AppTheme.DARK else AppTheme.LIGHT
+                                onUpdateSettings(settings.copy(eInkMode = true, appTheme = nextTheme))
+                            } else {
+                                onUpdateSettings(settings.copy(eInkMode = false))
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    val aboutCard: @Composable () -> Unit = {
+        Card(modifier = Modifier.fillMaxWidth(), border = cardBorder) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_about_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (appVersionName.isNotBlank()) {
+                            Text(
+                                text = "v$appVersionName",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            painter = painterResource(R.drawable.ic_github),
+                            contentDescription = stringResource(R.string.settings_github_cd),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(
+                                                Intent.ACTION_VIEW,
+                                                Uri.parse("https://github.com/UltraCitra/CBZTagger"),
+                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                        )
+                                    }
+                                }
+                                .padding(3.dp)
+                                .size(18.dp),
+                        )
+                    }
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.settings_about_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(12.dp),
+                    border = cardBorder,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showOpenSourceDialog = true },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_oss_license_title),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_oss_license_subtitle),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = stringResource(R.string.settings_oss_license_cd),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -106,406 +567,69 @@ fun SettingsScreen(
             )
         },
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = stringResource(R.string.settings_zip_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.settings_zip_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    ZipCompressionControl(
-                        level = settings.zipCompressionLevel,
-                        initialSliderLevel = settings.lastCompressionSliderLevel,
-                        onLevelChange = { newLevel ->
-                            onUpdateSettings(
-                                settings.copy(
-                                    zipCompressionLevel = newLevel,
-                                    lastCompressionSliderLevel = if (newLevel in 0..9) {
-                                        newLevel
-                                    } else {
-                                        settings.lastCompressionSliderLevel
-                                    },
-                                ),
-                            )
-                        },
+        if (isEInk) {
+            val totalSettingsPages = 5
+            val safePage = eInkSettingsPage.coerceIn(0, totalSettingsPages - 1)
+            val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            val eInkScrollState = rememberScrollState()
+            LaunchedEffect(isImeVisible, safePage) {
+                if (!isImeVisible) eInkScrollState.scrollTo(0)
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .imePadding(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(eInkScrollState, enabled = isImeVisible)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    when (safePage) {
+                        0 -> zipCard()
+                        1 -> externalCard()
+                        2 -> listsPreviewCard()
+                        3 -> renameCard()
+                        else -> {
+                            themeLanguageCard()
+                            aboutCard()
+                        }
+                    }
+                }
+                if (!isImeVisible) {
+                    EInkPagerBar(
+                        currentPage = safePage,
+                        totalPages = totalSettingsPages,
+                        onPrev = { eInkSettingsPage = (safePage - 1 + totalSettingsPages) % totalSettingsPages },
+                        onNext = { eInkSettingsPage = (safePage + 1) % totalSettingsPages },
                     )
                 }
             }
-
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_external_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_external_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedButton(
-                        onClick = onPickExternalFolder,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = settings.externalImportFolderName
-                                ?: stringResource(R.string.settings_external_unset),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    HorizontalDivider()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = stringResource(R.string.settings_external_sequential_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_external_sequential_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = settings.sequentialRenameOnExternalImport,
-                            onCheckedChange = { checked ->
-                                onUpdateSettings(settings.copy(sequentialRenameOnExternalImport = checked))
-                            },
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = stringResource(R.string.settings_external_delete_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_external_delete_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = settings.deleteExternalSourceAfterImport,
-                            onCheckedChange = { checked ->
-                                onUpdateSettings(settings.copy(deleteExternalSourceAfterImport = checked))
-                            },
-                        )
-                    }
-                }
-            }
-
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_pages_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = stringResource(R.string.settings_library_thumbnails_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_library_thumbnails_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = settings.showLibraryThumbnails,
-                            onCheckedChange = { checked ->
-                                onUpdateSettings(settings.copy(showLibraryThumbnails = checked))
-                            },
-                        )
-                    }
-                    HorizontalDivider()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = stringResource(R.string.settings_thumbnails_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_thumbnails_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = settings.showPageListThumbnails,
-                            onCheckedChange = { checked ->
-                                onUpdateSettings(settings.copy(showPageListThumbnails = checked))
-                            },
-                        )
-                    }
-                    HorizontalDivider()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = stringResource(R.string.settings_manga_dir_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_manga_dir_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = settings.previewFollowMangaDirection,
-                            onCheckedChange = { checked ->
-                                onUpdateSettings(settings.copy(previewFollowMangaDirection = checked))
-                            },
-                        )
-                    }
-                }
-            }
-
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_rename_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    RenameOptionsSection(
-                        template = settings.renameTemplate,
-                        onTemplateChange = { onUpdateSettings(settings.copy(renameTemplate = it)) },
-                        templateLabel = stringResource(R.string.settings_rename_template_label),
-                        issuePadding = settings.issuePadding,
-                        onIssuePaddingChange = { onUpdateSettings(settings.copy(issuePadding = it)) },
-                        smartCleanup = settings.smartCleanup,
-                        onSmartCleanupChange = { onUpdateSettings(settings.copy(smartCleanup = it)) },
-                        useTitleForOneshot = settings.useTitleForOneshotRename,
-                        onUseTitleForOneshotChange = {
-                            onUpdateSettings(settings.copy(useTitleForOneshotRename = it))
-                        },
-                        useLocalizedPresetLabels = true,
-                        useSwitches = true,
-                    )
-                }
-            }
-
-            Card(modifier = Modifier.fillMaxWidth()) {
-                val languageOptions = listOf(
-                    AppLanguage.SYSTEM to stringResource(R.string.settings_language_system),
-                    AppLanguage.KOREAN to "한국어",
-                    AppLanguage.ENGLISH to "English",
-                )
-                val themeOptions = listOf(
-                    AppTheme.SYSTEM to stringResource(R.string.settings_theme_system),
-                    AppTheme.LIGHT to stringResource(R.string.settings_theme_light),
-                    AppTheme.DARK to stringResource(R.string.settings_theme_dark),
-                )
-                val languageLabel = languageOptions.firstOrNull { it.first == settings.appLanguage }?.second
-                    ?: stringResource(R.string.settings_language_system)
-                val themeLabel = themeOptions.firstOrNull { it.first == settings.appTheme }?.second
-                    ?: stringResource(R.string.settings_theme_system)
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_theme_language_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        SettingsDropdownSelector(
-                            label = stringResource(R.string.settings_theme_title),
-                            selectedText = themeLabel,
-                            options = themeOptions.map { it.first },
-                            optionLabel = { mode ->
-                                themeOptions.firstOrNull { it.first == mode }?.second.orEmpty()
-                            },
-                            selectedOption = settings.appTheme,
-                            onSelect = { mode ->
-                                if (settings.appTheme != mode) {
-                                    onUpdateSettings(settings.copy(appTheme = mode))
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        SettingsDropdownSelector(
-                            label = stringResource(R.string.settings_language_title),
-                            selectedText = languageLabel,
-                            options = languageOptions.map { it.first },
-                            optionLabel = { code ->
-                                languageOptions.firstOrNull { it.first == code }?.second.orEmpty()
-                            },
-                            selectedOption = settings.appLanguage,
-                            onSelect = { code ->
-                                if (settings.appLanguage != code) {
-                                    onChangeLanguage(code)
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_about_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            if (appVersionName.isNotBlank()) {
-                                Text(
-                                    text = "v$appVersionName",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Icon(
-                                painter = painterResource(R.drawable.ic_github),
-                                contentDescription = stringResource(R.string.settings_github_cd),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(
-                                                    Intent.ACTION_VIEW,
-                                                    Uri.parse("https://github.com/UltraCitra/CBZTagger"),
-                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                            )
-                                        }
-                                    }
-                                    .padding(3.dp)
-                                    .size(18.dp),
-                            )
-                        }
-                    }
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_about_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { showOpenSourceDialog = true },
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.settings_oss_license_title),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = stringResource(R.string.settings_oss_license_subtitle),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = stringResource(R.string.settings_oss_license_cd),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                zipCard()
+                externalCard()
+                listsPreviewCard()
+                renameCard()
+                themeLanguageCard()
+                aboutCard()
             }
         }
     }
 
     if (showOpenSourceDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showOpenSourceDialog = false },
             title = { Text(stringResource(R.string.settings_oss_license_title)) },
             text = {
@@ -561,9 +685,10 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showOpenSourceDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
+                EInkDismissButton(
+                    onClick = { showOpenSourceDialog = false },
+                    text = stringResource(R.string.action_close),
+                )
             },
         )
     }
@@ -582,6 +707,57 @@ private fun <T> SettingsDropdownSelector(
 ) {
     val colors = MaterialTheme.colorScheme
     var expanded by remember { mutableStateOf(false) }
+
+    val isEInk = LocalEInkMode.current
+    if (isEInk) {
+        Surface(
+            color = colors.surfaceContainerLow,
+            shape = RoundedCornerShape(12.dp),
+            border = eInkCardBorder(true),
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { expanded = true },
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = selectedText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+            }
+        }
+        if (expanded) {
+            EInkOptionPickerDialog(
+                title = label,
+                options = options,
+                selectedOption = selectedOption,
+                optionLabel = optionLabel,
+                onSelect = onSelect,
+                onDismiss = { expanded = false },
+            )
+        }
+        return
+    }
 
     ExposedDropdownMenuBox(
         expanded = expanded,

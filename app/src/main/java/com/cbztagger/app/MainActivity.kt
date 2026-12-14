@@ -19,11 +19,16 @@ import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +41,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,14 +50,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,12 +68,17 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import com.cbztagger.app.data.AppIconHelper
 import com.cbztagger.app.data.AppLocaleHelper
 import com.cbztagger.app.data.AppTheme
 import com.cbztagger.app.ui.ActiveScreen
 import com.cbztagger.app.ui.MainViewModel
+import com.cbztagger.app.ui.components.AppAlertDialog
+import com.cbztagger.app.ui.components.EInkDismissButton
 import com.cbztagger.app.ui.ProgressState
 import com.cbztagger.app.ui.dialogs.ExternalImportDialog
 import com.cbztagger.app.ui.screens.EditorScreen
@@ -91,13 +105,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val savedTheme = viewModel.uiState.value.settings.appTheme
+        val savedSettings = viewModel.uiState.value.settings
+        val savedTheme = savedSettings.appTheme
         val systemNightNow = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
-        val initialDark = when (savedTheme) {
-            AppTheme.LIGHT -> false
-            AppTheme.DARK -> true
-            else -> systemNightNow
+        val initialDark = if (savedSettings.eInkMode) {
+            savedTheme == AppTheme.DARK
+        } else {
+            when (savedTheme) {
+                AppTheme.LIGHT -> false
+                AppTheme.DARK -> true
+                else -> systemNightNow
+            }
         }
         val initialBarStyle = if (initialDark) {
             SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -122,13 +141,18 @@ class MainActivity : ComponentActivity() {
                 ).also { activeLocalizedResources = it.resources }
             }
             val systemDark = isSystemInDarkTheme()
-            val useDarkTheme = when (state.settings.appTheme) {
-                AppTheme.LIGHT -> false
-                AppTheme.DARK -> true
-                else -> systemDark
+            val eInkMode = state.settings.eInkMode
+            val useDarkTheme = if (eInkMode) {
+                state.settings.appTheme == AppTheme.DARK
+            } else {
+                when (state.settings.appTheme) {
+                    AppTheme.LIGHT -> false
+                    AppTheme.DARK -> true
+                    else -> systemDark
+                }
             }
             val view = LocalView.current
-            LaunchedEffect(useDarkTheme) {
+            LaunchedEffect(useDarkTheme, eInkMode) {
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = !useDarkTheme
                 controller.isAppearanceLightNavigationBars = !useDarkTheme
@@ -139,7 +163,7 @@ class MainActivity : ComponentActivity() {
                 LocalActivityResultRegistryOwner provides this@MainActivity,
                 LocalOnBackPressedDispatcherOwner provides this@MainActivity,
             ) {
-                ComicTagTheme(darkTheme = useDarkTheme) {
+                ComicTagTheme(darkTheme = useDarkTheme, eInkMode = eInkMode) {
                     ComicTagApp(viewModel = viewModel, activity = this@MainActivity)
                 }
             }
@@ -148,10 +172,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        val settings = viewModel.uiState.value.settings
         AppLocaleHelper.syncSystemLocaleManager(
             applicationContext,
-            viewModel.uiState.value.settings.appLanguage,
+            settings.appLanguage,
         )
+        runCatching {
+            AppIconHelper.syncLauncherIcon(applicationContext, settings.eInkMode)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -174,6 +202,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val libraryListState = rememberLazyListState()
+    var eInkLibraryPage by rememberSaveable { mutableIntStateOf(0) }
     var showExitConfirm by remember { mutableStateOf(false) }
     var showUnsavedExitConfirm by remember { mutableStateOf(false) }
 
@@ -262,10 +291,14 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
         }
     }
 
-    LaunchedEffect(state.statusMessage) {
+    LaunchedEffect(state.statusMessage, state.settings.eInkMode) {
         val msg = state.statusMessage
         if (msg != null) {
-            snackbarHostState.showSnackbar(msg)
+            if (state.settings.eInkMode) {
+                delay(2200L)
+            } else {
+                snackbarHostState.showSnackbar(msg)
+            }
             viewModel.clearStatusMessage()
         }
     }
@@ -275,38 +308,43 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
+        val isEInk = state.settings.eInkMode
         AnimatedContent(
             targetState = state.screen,
             transitionSpec = {
-                val isForward = initialState == ActiveScreen.LIBRARY && targetState != ActiveScreen.LIBRARY
-                val animSpec = tween<androidx.compose.ui.unit.IntOffset>(
-                    durationMillis = 250,
-                    easing = FastOutSlowInEasing,
-                )
-                if (isForward) {
-                    ContentTransform(
-                        targetContentEnter = slideInHorizontally(
-                            animationSpec = animSpec,
-                            initialOffsetX = { fullWidth -> fullWidth },
-                        ),
-                        initialContentExit = slideOutHorizontally(
-                            animationSpec = animSpec,
-                            targetOffsetX = { fullWidth -> -fullWidth / 4 },
-                        ),
-                        targetContentZIndex = 1f,
-                    )
+                if (isEInk) {
+                    EnterTransition.None togetherWith ExitTransition.None
                 } else {
-                    ContentTransform(
-                        targetContentEnter = slideInHorizontally(
-                            animationSpec = animSpec,
-                            initialOffsetX = { fullWidth -> -fullWidth / 4 },
-                        ),
-                        initialContentExit = slideOutHorizontally(
-                            animationSpec = animSpec,
-                            targetOffsetX = { fullWidth -> fullWidth },
-                        ),
-                        targetContentZIndex = 0f,
+                    val isForward = initialState == ActiveScreen.LIBRARY && targetState != ActiveScreen.LIBRARY
+                    val animSpec = tween<androidx.compose.ui.unit.IntOffset>(
+                        durationMillis = 250,
+                        easing = FastOutSlowInEasing,
                     )
+                    if (isForward) {
+                        ContentTransform(
+                            targetContentEnter = slideInHorizontally(
+                                animationSpec = animSpec,
+                                initialOffsetX = { fullWidth -> fullWidth },
+                            ),
+                            initialContentExit = slideOutHorizontally(
+                                animationSpec = animSpec,
+                                targetOffsetX = { fullWidth -> -fullWidth / 4 },
+                            ),
+                            targetContentZIndex = 1f,
+                        )
+                    } else {
+                        ContentTransform(
+                            targetContentEnter = slideInHorizontally(
+                                animationSpec = animSpec,
+                                initialOffsetX = { fullWidth -> -fullWidth / 4 },
+                            ),
+                            initialContentExit = slideOutHorizontally(
+                                animationSpec = animSpec,
+                                targetOffsetX = { fullWidth -> fullWidth },
+                            ),
+                            targetContentZIndex = 0f,
+                        )
+                    }
                 }
             },
             label = "screen_transition",
@@ -315,6 +353,8 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                 ActiveScreen.LIBRARY -> LibraryScreen(
                     state = state,
                     listState = libraryListState,
+                    eInkPage = eInkLibraryPage,
+                    onEInkPageChange = { eInkLibraryPage = it },
                     getCachedThumbnail = { uri, entry -> viewModel.getCachedCoverThumbnail(uri, entry) },
                     onLoadThumbnail = { uri, entry -> viewModel.loadCoverThumbnail(uri, entry) },
                     onPickFolder = { folderPicker.launch(null) },
@@ -412,14 +452,41 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
             )
         }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(bottom = 80.dp, start = 12.dp, end = 12.dp),
-        )
+        if (isEInk) {
+            val statusMsg = state.statusMessage
+            if (statusMsg != null) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(bottom = 80.dp, start = 16.dp, end = 16.dp)
+                        .clickable { viewModel.clearStatusMessage() },
+                ) {
+                    Text(
+                        text = statusMsg,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
+            }
+        } else {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(bottom = 80.dp, start = 12.dp, end = 12.dp),
+            )
+        }
 
         val progress = state.progress
         if (progress != null) {
@@ -427,7 +494,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
         }
 
         if (showUnsavedExitConfirm) {
-            AlertDialog(
+            AppAlertDialog(
                 onDismissRequest = { showUnsavedExitConfirm = false },
                 title = { Text(stringResource(R.string.unsaved_changes_title)) },
                 text = {
@@ -455,11 +522,21 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                                 color = MaterialTheme.colorScheme.error,
                             )
                         }
-                        TextButton(
-                            onClick = { showUnsavedExitConfirm = false },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(R.string.unsaved_keep_editing))
+                        if (isEInk) {
+                            OutlinedButton(
+                                onClick = { showUnsavedExitConfirm = false },
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.unsaved_keep_editing))
+                            }
+                        } else {
+                            TextButton(
+                                onClick = { showUnsavedExitConfirm = false },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.unsaved_keep_editing))
+                            }
                         }
                     }
                 },
@@ -469,7 +546,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
 
         if (showExitConfirm) {
             val appName = stringResource(R.string.app_name)
-            AlertDialog(
+            AppAlertDialog(
                 onDismissRequest = { showExitConfirm = false },
                 title = { Text(stringResource(R.string.exit_app_title)) },
                 text = { Text(stringResource(R.string.exit_app_message, appName)) },
@@ -484,9 +561,10 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showExitConfirm = false }) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
+                    EInkDismissButton(
+                        onClick = { showExitConfirm = false },
+                        text = stringResource(R.string.action_cancel),
+                    )
                 },
             )
         }
@@ -495,7 +573,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
 
 @Composable
 private fun ProgressOverlayDialog(progress: ProgressState) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = { /* non-cancelable during file write */ },
         title = { Text(progress.title) },
         text = {

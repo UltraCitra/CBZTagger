@@ -42,6 +42,10 @@ import com.cbztagger.app.core.ExternalFolderImporter
 import com.cbztagger.app.data.ExternalFolderCandidate
 import com.cbztagger.app.ui.ExternalImportUiState
 import com.cbztagger.app.ui.MainViewModel
+import com.cbztagger.app.ui.components.AppAlertDialog
+import com.cbztagger.app.ui.components.EInkDismissButton
+import com.cbztagger.app.ui.components.eInkPrimaryButtonColors
+import com.cbztagger.app.ui.theme.LocalEInkMode
 
 @Composable
 fun ExternalImportDialog(
@@ -72,7 +76,8 @@ fun ExternalImportDialog(
     val selectedCandidates = importState.candidates.filter { it.folderName in selectedFolderNames }
     val canDeleteAnySource = selectedCandidates.any { !it.isRootFolderItself }
 
-    AlertDialog(
+    val isEInk = LocalEInkMode.current
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.import_title)) },
         text = {
@@ -291,14 +296,16 @@ fun ExternalImportDialog(
             Button(
                 onClick = { onConfirm(selectedCandidates, deleteSourceAfterImport && canDeleteAnySource, sequentialRename) },
                 enabled = selectedCandidates.isNotEmpty(),
+                colors = eInkPrimaryButtonColors(isEInk),
             ) {
                 Text(stringResource(R.string.import_confirm_button, selectedCandidates.size))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
+            EInkDismissButton(
+                onClick = onDismiss,
+                text = stringResource(R.string.action_cancel),
+            )
         },
     )
 }

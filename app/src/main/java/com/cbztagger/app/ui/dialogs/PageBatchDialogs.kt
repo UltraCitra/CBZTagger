@@ -1,6 +1,7 @@
 package com.cbztagger.app.ui.dialogs
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -56,6 +57,10 @@ import com.cbztagger.app.R
 import com.cbztagger.app.core.BookmarkRowDraft
 import com.cbztagger.app.core.PageBatchHelper
 import com.cbztagger.app.core.PageInfo
+import com.cbztagger.app.ui.components.AppAlertDialog
+import com.cbztagger.app.ui.components.EInkDismissButton
+import com.cbztagger.app.ui.components.eInkPrimaryButtonColors
+import com.cbztagger.app.ui.theme.LocalEInkMode
 import kotlinx.coroutines.launch
 
 /**
@@ -74,7 +79,8 @@ fun PageRangeSelectDialog(
     val endNum = endText.toIntOrNull()
     val isValid = startNum != null && endNum != null && startNum in 1..pageCount && endNum in 1..pageCount
 
-    AlertDialog(
+    val isEInk = LocalEInkMode.current
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.page_range_title)) },
         text = {
@@ -119,14 +125,16 @@ fun PageRangeSelectDialog(
                     }
                 },
                 enabled = isValid,
+                colors = eInkPrimaryButtonColors(isEInk),
             ) {
                 Text(stringResource(R.string.action_select))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
+            EInkDismissButton(
+                onClick = onDismiss,
+                text = stringResource(R.string.action_cancel),
+            )
         },
     )
 }
@@ -177,12 +185,13 @@ fun BatchBookmarkDialog(
         }
     }
 
+    val isEInk = LocalEInkMode.current
     BackHandler(onBack = onDismiss)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.5f))
+            .background(if (isEInk) Color.Transparent else Color.Black.copy(alpha = 0.5f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -193,9 +202,11 @@ fun BatchBookmarkDialog(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            tonalElevation = 6.dp,
-            shadowElevation = 8.dp,
+            shape = RoundedCornerShape(if (isEInk) 16.dp else 24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = if (isEInk) BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline) else null,
+            tonalElevation = if (isEInk) 0.dp else 6.dp,
+            shadowElevation = if (isEInk) 0.dp else 8.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
@@ -336,9 +347,10 @@ fun BatchBookmarkDialog(
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = onDismiss) {
-                                    Text(stringResource(R.string.action_cancel))
-                                }
+                                EInkDismissButton(
+                                    onClick = onDismiss,
+                                    text = stringResource(R.string.action_cancel),
+                                )
                                 Spacer(Modifier.width(4.dp))
                                 Button(
                                     onClick = {
@@ -354,6 +366,7 @@ fun BatchBookmarkDialog(
                                         onSave(validEntries)
                                     },
                                     enabled = !hasInvalidPage,
+                                    colors = eInkPrimaryButtonColors(isEInk),
                                 ) {
                                     Text(stringResource(R.string.action_save))
                                 }
