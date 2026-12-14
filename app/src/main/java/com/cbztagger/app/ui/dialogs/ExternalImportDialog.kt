@@ -1,5 +1,6 @@
 package com.cbztagger.app.ui.dialogs
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -192,6 +195,14 @@ fun ExternalImportDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    if (checked) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                )
                                 .clickable {
                                     selectedFolderNames = if (checked) {
                                         selectedFolderNames - candidate.folderName
@@ -199,19 +210,9 @@ fun ExternalImportDialog(
                                         selectedFolderNames + candidate.folderName
                                     }
                                 }
-                                .padding(vertical = 4.dp),
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = { next ->
-                                    selectedFolderNames = if (next) {
-                                        selectedFolderNames + candidate.folderName
-                                    } else {
-                                        selectedFolderNames - candidate.folderName
-                                    }
-                                },
-                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = candidate.folderName,

@@ -46,7 +46,7 @@
     <string name="library_btn_pick_files">CBZ 파일 선택</string>
     <string name="library_btn_import_external">외부 폴더에서 CBZ 불러오기</string>
     <string name="library_no_tags">태그 없음</string>
-    <string name="no_metadata">메타데이터 없음</string>
+    <string name="no_metadata">메타데이터 부족</string>
 
     <!-- Batch dialogs in LibraryScreen -->
     <string name="batch_delete_title">파일 삭제 (%1$d개)</string>
@@ -268,8 +268,8 @@
     <string name="compression_opt_9">9 - 최대 압축</string>
     <string name="compression_opt_n">%1$d</string>
 
-    <string name="compression_summary_store">Store (무압축)</string>
-    <string name="compression_summary_mixed">혼합 (Store/Deflate)</string>
+    <string name="compression_summary_store">Store</string>
+    <string name="compression_summary_mixed">Store/Deflate</string>
     <string name="compression_summary_none">없음</string>
 
     <string name="rename_preset_default">기본: Series #001 (2024).cbz</string>

@@ -7,11 +7,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -60,7 +58,6 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -928,30 +925,13 @@ private fun PagesTab(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AnimatedVisibility(
-                        visible = batchMode,
-                        enter = expandHorizontally(animationSpec = tween(200), expandFrom = Alignment.Start) + fadeIn(tween(180)),
-                        exit = shrinkHorizontally(animationSpec = tween(180), shrinkTowards = Alignment.Start) + fadeOut(tween(140)),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = isSelected,
-                                onCheckedChange = { checked ->
-                                    selectedIndices = if (checked) selectedIndices + idx else selectedIndices - idx
-                                },
-                            )
-                            if (showThumbnails) {
-                                Spacer(Modifier.width(4.dp))
-                            }
-                        }
-                    }
                     if (showThumbnails) {
                         PageListThumbnail(
                             uri = itemUri,
                             entryName = entryName,
                             onLoad = onLoadThumbnail,
                         )
-                    } else if (!batchMode) {
+                    } else {
                         Icon(
                             imageVector = Icons.Default.Image,
                             contentDescription = null,

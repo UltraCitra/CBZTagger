@@ -46,7 +46,7 @@
     <string name="library_btn_pick_files">Select CBZ Files</string>
     <string name="library_btn_import_external">Import CBZ from External Folder</string>
     <string name="library_no_tags">No Tags</string>
-    <string name="no_metadata">No metadata</string>
+    <string name="no_metadata">Insufficient metadata</string>
 
     <!-- Batch dialogs in LibraryScreen -->
     <string name="batch_delete_title">Delete Files (%1$d)</string>
@@ -269,7 +269,7 @@
     <string name="compression_opt_n">Level %1$d</string>
 
     <string name="compression_summary_store">Store</string>
-    <string name="compression_summary_mixed">Mixed (Store/Deflate)</string>
+    <string name="compression_summary_mixed">Store/Deflate</string>
     <string name="compression_summary_none">None</string>
 
     <string name="rename_preset_default">Default: Series #001 (2024).cbz</string>

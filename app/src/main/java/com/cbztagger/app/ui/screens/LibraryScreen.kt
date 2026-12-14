@@ -272,7 +272,6 @@ fun LibraryScreen(
                                 item = item,
                                 thumbnail = state.thumbnails[item.uri],
                                 selected = item.uri in state.selectedUris,
-                                selectionMode = state.isSelectionMode,
                                 onClick = {
                                     if (state.isSelectionMode) {
                                         onToggleSelect(item.uri)
@@ -482,7 +481,6 @@ private fun CbzItemCard(
     item: CbzDocumentItem,
     thumbnail: Bitmap?,
     selected: Boolean,
-    selectionMode: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -504,12 +502,6 @@ private fun CbzItemCard(
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (selectionMode) {
-                Checkbox(
-                    checked = selected,
-                    onCheckedChange = { onClick() },
-                )
-            }
             Box(
                 modifier = Modifier
                     .size(width = 56.dp, height = 78.dp)
@@ -542,7 +534,7 @@ private fun CbzItemCard(
                     text = headlineText,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))
@@ -555,16 +547,18 @@ private fun CbzItemCard(
                 )
                 Spacer(Modifier.height(6.dp))
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SmallBadge(
-                        text = if (item.hasComicInfo) "ComicInfo" else stringResource(R.string.library_no_tags),
-                        highlighted = item.hasComicInfo,
-                    )
-                    SmallBadge(text = "${item.pageCount}p", highlighted = false)
-                    SmallBadge(text = MainViewModel.formatBytes(item.sizeBytes), highlighted = false)
-                    SmallBadge(text = localizeCompressionSummary(item.compressionSummary), highlighted = false)
+                    if (!item.hasComicInfo) {
+                        SmallBadge(text = stringResource(R.string.library_no_tags))
+                    }
+                    SmallBadge(text = "${item.pageCount}p")
+                    SmallBadge(text = MainViewModel.formatBytes(item.sizeBytes))
+                    SmallBadge(text = localizeCompressionSummary(item.compressionSummary))
                 }
             }
         }
@@ -572,24 +566,18 @@ private fun CbzItemCard(
 }
 
 @Composable
-private fun SmallBadge(text: String, highlighted: Boolean) {
+private fun SmallBadge(text: String) {
     Surface(
         shape = RoundedCornerShape(4.dp),
-        color = if (highlighted) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        },
+        color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
         Text(
             text = text,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelSmall,
-            color = if (highlighted) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            maxLines = 1,
+            softWrap = false,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
