@@ -100,6 +100,25 @@ class FilenameAndRenamerTest {
         assertEquals(false, FileRenamer.hasMetadataForTemplate(ComicInfo(), "[{penciller}] {writer}"))
         assertEquals(true, FileRenamer.hasMetadataForTemplate(ComicInfo(penciller = "홍길동"), "[{penciller}]"))
         assertEquals(true, FileRenamer.hasMetadataForTemplate(ComicInfo(writer = "김작가"), "[{writer}]"))
+
+        val oneshotAuthor = ComicInfo(
+            title = "룩 백",
+            year = 2021,
+            penciller = "후지모토 타츠키",
+            writer = "후지모토 타츠키",
+        )
+        assertEquals(
+            "[후지모토 타츠키] 룩 백 (2021).cbz",
+            FileRenamer.formatFilename(oneshotAuthor, "[{penciller}] {series} #{issue} ({year})", useTitleForOneshot = true),
+        )
+        assertEquals(
+            "[후지모토 타츠키] 룩 백.cbz",
+            FileRenamer.formatFilename(oneshotAuthor, "[{writer}] {title}", useTitleForOneshot = true),
+        )
+        assertEquals(
+            "룩 백.cbz",
+            FileRenamer.formatFilename(oneshotAuthor, "{series} #{issue} - {title}", useTitleForOneshot = true),
+        )
     }
 
     @Test

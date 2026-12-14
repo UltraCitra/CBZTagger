@@ -75,9 +75,16 @@ object FileRenamer {
         smartCleanup: Boolean = true,
         useTitleForOneshot: Boolean = false,
     ): String {
-        if (useTitleForOneshot && info.series.isBlank() && info.title.isNotBlank()) {
-            val titleResult = sanitizeFilename(sanitizePart(info.title)).trim().ifEmpty { "untitled" }
-            return if (titleResult.endsWith(".cbz", ignoreCase = true)) titleResult else "$titleResult.cbz"
+        val tpl = template.ifBlank { DEFAULT_TEMPLATE }
+        val effectiveSeries = if (
+            useTitleForOneshot &&
+            info.series.isBlank() &&
+            info.title.isNotBlank() &&
+            !tpl.contains("{title}", ignoreCase = true)
+        ) {
+            info.title
+        } else {
+            info.series
         }
         val paddedIssue = padIssueNumber(info.number, issuePadding)
         val paddedVolume = info.volume?.let {
@@ -85,7 +92,7 @@ object FileRenamer {
         }.orEmpty()
 
         val replacements = mapOf(
-            "{series}" to sanitizePart(info.series),
+            "{series}" to sanitizePart(effectiveSeries),
             "{issue}" to sanitizePart(paddedIssue),
             "{number}" to sanitizePart(paddedIssue),
             "{volume}" to sanitizePart(paddedVolume),
@@ -97,7 +104,7 @@ object FileRenamer {
             "{count}" to (info.count?.toString().orEmpty()),
         )
 
-        var result = template.ifBlank { DEFAULT_TEMPLATE }
+        var result = tpl
         for ((token, value) in replacements) {
             result = result.replace(token, value, ignoreCase = true)
         }
