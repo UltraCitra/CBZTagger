@@ -242,6 +242,12 @@
     <string name="settings_pages_title">Lists &amp; Preview</string>
     <string name="settings_library_thumbnails_title">Show covers in library list</string>
     <string name="settings_library_thumbnails_desc">Displays cover thumbnails in the main list.</string>
+    <string name="settings_library_cache_title">Allow library cache</string>
+    <string name="settings_library_cache_desc">Caches folder scan results and cover thumbnails to speed up library loading on startup.</string>
+    <string name="settings_cache_library">Library scan cache (%1$d)</string>
+    <string name="settings_cache_covers">Cover thumbnail cache (%1$d)</string>
+    <string name="settings_cache_total">Total cache size</string>
+    <string name="settings_cache_clear">Clear Cache</string>
     <string name="settings_thumbnails_title">Show thumbnails in page list</string>
     <string name="settings_thumbnails_desc">Displays page thumbnails in Editor &gt; Pages tab.</string>
     <string name="settings_manga_dir_title">Follow Manga tag direction in preview</string>
@@ -304,6 +310,7 @@
     <!-- ViewModel & Repository messages -->
     <string name="progress_scanning_folder">Scanning CBZ folder…</string>
     <string name="msg_folder_loaded">Loaded %1$d CBZ files.</string>
+    <string name="msg_cache_cleared">Cache cleared.</string>
     <string name="msg_folder_open_failed">Failed to open folder: %1$s</string>
     <string name="progress_reading_files">Reading CBZ files…</string>
     <string name="msg_files_added">Added %1$d CBZ files.</string>

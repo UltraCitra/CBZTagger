@@ -93,16 +93,64 @@ fun RenameOptionsSection(
         )
 
         val isEInk = LocalEInkMode.current
-        // 3-column tag-insert button grid (insert at current cursor/selection)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            FileRenamer.AVAILABLE_TAGS.chunked(3).forEach { rowTags ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    rowTags.forEach { tag ->
-                        OutlinedButton(
-                            onClick = {
+        if (isEInk) {
+            // E-Ink: 3-column tag-insert button grid (no horizontal scroll)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FileRenamer.AVAILABLE_TAGS.chunked(3).forEach { rowTags ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        rowTags.forEach { tag ->
+                            OutlinedButton(
+                                onClick = {
+                                    val cur = templateField
+                                    val start = minOf(cur.selection.start, cur.selection.end).coerceIn(0, cur.text.length)
+                                    val end = maxOf(cur.selection.start, cur.selection.end).coerceIn(0, cur.text.length)
+                                    val nextText = cur.text.substring(0, start) + tag + cur.text.substring(end)
+                                    val nextCursor = start + tag.length
+                                    templateField = TextFieldValue(nextText, TextRange(nextCursor))
+                                    onTemplateChange(nextText)
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(36.dp),
+                            ) {
+                                Text(
+                                    text = tag,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        repeat(3 - rowTags.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        } else {
+            // Normal mode: horizontal scrollable tag-insert pills
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FileRenamer.AVAILABLE_TAGS.forEach { tag ->
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
                                 val cur = templateField
                                 val start = minOf(cur.selection.start, cur.selection.end).coerceIn(0, cur.text.length)
                                 val end = maxOf(cur.selection.start, cur.selection.end).coerceIn(0, cur.text.length)
@@ -111,28 +159,15 @@ fun RenameOptionsSection(
                                 templateField = TextFieldValue(nextText, TextRange(nextCursor))
                                 onTemplateChange(nextText)
                             },
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isEInk) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(36.dp),
-                        ) {
-                            Text(
-                                text = tag,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    repeat(3 - rowTags.size) {
-                        Spacer(Modifier.weight(1f))
+                    ) {
+                        Text(
+                            text = tag,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        )
                     }
                 }
             }

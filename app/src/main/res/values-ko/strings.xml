@@ -242,6 +242,12 @@
     <string name="settings_pages_title">목록 및 미리보기 설정</string>
     <string name="settings_library_thumbnails_title">라이브러리 목록에서 표지 보이기</string>
     <string name="settings_library_thumbnails_desc">메인 목록에 표지 썸네일을 표시합니다.</string>
+    <string name="settings_library_cache_title">라이브러리 캐시 허용</string>
+    <string name="settings_library_cache_desc">폴더 스캔 결과와 표지 썸네일을 캐시해 앱 실행 시 목록 로딩을 빠르게 합니다.</string>
+    <string name="settings_cache_library">라이브러리 스캔 캐시 (%1$d개)</string>
+    <string name="settings_cache_covers">표지 썸네일 캐시 (%1$d개)</string>
+    <string name="settings_cache_total">전체 캐시 용량</string>
+    <string name="settings_cache_clear">캐시 삭제</string>
     <string name="settings_thumbnails_title">페이지 목록에서 이미지 보이기</string>
     <string name="settings_thumbnails_desc">메타데이터 편집 &gt; 페이지 탭 목록에 썸네일을 표시합니다.</string>
     <string name="settings_manga_dir_title">미리보기 이동 시 Manga 태그 방향 따르기</string>
@@ -304,6 +310,7 @@
     <!-- ViewModel & Repository messages -->
     <string name="progress_scanning_folder">CBZ 폴더 스캔 중…</string>
     <string name="msg_folder_loaded">CBZ %1$d개 파일을 불러왔습니다.</string>
+    <string name="msg_cache_cleared">캐시를 삭제했습니다.</string>
     <string name="msg_folder_open_failed">폴더 열기 실패: %1$s</string>
     <string name="progress_reading_files">CBZ 파일 읽는 중…</string>
     <string name="msg_files_added">CBZ %1$d개 파일을 추가했습니다.</string>

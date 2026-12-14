@@ -19,8 +19,11 @@ import com.cbztagger.app.data.AppLocaleHelper
 import com.cbztagger.app.data.AppPreferences
 import com.cbztagger.app.data.AppSettings
 import com.cbztagger.app.data.CbzDocumentItem
+import com.cbztagger.app.data.CoverThumbnailDiskCache
 import com.cbztagger.app.data.ExternalFolderCandidate
+import com.cbztagger.app.data.LibraryScanCache
 import com.cbztagger.app.data.SafCbzRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +31,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 
 enum class ActiveScreen {
@@ -72,9 +77,21 @@ data class ExternalImportUiState(
     val alreadyImportedNames: Set<String>,
 )
 
+data class CacheStorageStats(
+    val libraryEntryCount: Int = 0,
+    val libraryBytes: Long = 0L,
+    val coverCount: Int = 0,
+    val coverBytes: Long = 0L,
+    val tempBytes: Long = 0L,
+) {
+    val totalBytes: Long get() = libraryBytes + coverBytes + tempBytes
+    val totalCount: Int get() = libraryEntryCount + coverCount
+}
+
 data class MainUiState(
     val screen: ActiveScreen = ActiveScreen.LIBRARY,
     val settings: AppSettings = AppSettings(),
+    val cacheStats: CacheStorageStats = CacheStorageStats(),
     val currentFolderName: String? = null,
     val items: List<CbzDocumentItem> = emptyList(),
     val selectedUris: Set<Uri> = emptySet(),
@@ -90,6 +107,10 @@ data class MainUiState(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = AppPreferences(application)
     private val repo = SafCbzRepository(application)
+    private val libraryScanCache = LibraryScanCache(application)
+    private val coverDiskCache = CoverThumbnailDiskCache(application)
+    @Volatile
+    private var currentTreeUri: Uri? = null
 
     private val coverThumbnailCache: LruCache<String, Bitmap> = object : LruCache<String, Bitmap>(
         ((Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt()).coerceIn(4 * 1024, 24 * 1024),
@@ -101,18 +122,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun coverCacheKey(uri: Uri, entryName: String): String = "${uri}|${entryName}"
 
     fun getCachedCoverThumbnail(uri: Uri, entryName: String?): Bitmap? {
-        if (entryName.isNullOrBlank()) return null
+        if (!_uiState.value.settings.allowLibraryCache || entryName.isNullOrBlank()) return null
         return coverThumbnailCache.get(coverCacheKey(uri, entryName))
     }
 
     suspend fun loadCoverThumbnail(uri: Uri, entryName: String): Bitmap? {
+        val useCache = _uiState.value.settings.allowLibraryCache
         val key = coverCacheKey(uri, entryName)
-        coverThumbnailCache.get(key)?.let { return it }
-        val decoded = coverDecodeSemaphore.withPermit {
-            coverThumbnailCache.get(key)?.let { return@withPermit it }
-            repo.loadThumbnail(uri, entryName, maxDimension = 280)
+        if (useCache) {
+            coverThumbnailCache.get(key)?.let { return it }
+            val fromDisk = withContext(Dispatchers.IO) { coverDiskCache.load(key) }
+            if (fromDisk != null) {
+                if (_uiState.value.settings.allowLibraryCache) {
+                    coverThumbnailCache.put(key, fromDisk)
+                }
+                return fromDisk
+            }
         }
-        if (decoded != null) {
+        val decoded = coverDecodeSemaphore.withPermit {
+            if (useCache) {
+                coverThumbnailCache.get(key)?.let { return@withPermit it }
+                val fromDisk = withContext(Dispatchers.IO) { coverDiskCache.load(key) }
+                if (fromDisk != null) {
+                    if (_uiState.value.settings.allowLibraryCache) {
+                        coverThumbnailCache.put(key, fromDisk)
+                    }
+                    return@withPermit fromDisk
+                }
+            }
+            val raw = repo.loadThumbnail(uri, entryName, maxDimension = CoverThumbnailDiskCache.MAX_DIMENSION_PX)
+                ?: return@withPermit null
+            if (_uiState.value.settings.allowLibraryCache) {
+                withContext(Dispatchers.IO) { coverDiskCache.save(key, raw) }
+            } else {
+                raw
+            }
+        }
+        if (decoded != null && _uiState.value.settings.allowLibraryCache) {
             coverThumbnailCache.put(key, decoded)
         }
         return decoded
@@ -120,15 +166,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun moveCachedCoverThumbnail(oldUri: Uri, newUri: Uri, entryName: String?) {
         if (entryName.isNullOrBlank() || oldUri == newUri) return
-        val existing = coverThumbnailCache.remove(coverCacheKey(oldUri, entryName))
+        val oldKey = coverCacheKey(oldUri, entryName)
+        val newKey = coverCacheKey(newUri, entryName)
+        val existing = coverThumbnailCache.remove(oldKey)
         if (existing != null) {
-            coverThumbnailCache.put(coverCacheKey(newUri, entryName), existing)
+            coverThumbnailCache.put(newKey, existing)
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            coverDiskCache.move(oldKey, newKey)
         }
     }
 
     private fun evictCachedCoverThumbnail(uri: Uri, entryName: String?) {
         if (entryName.isNullOrBlank()) return
-        coverThumbnailCache.remove(coverCacheKey(uri, entryName))
+        val key = coverCacheKey(uri, entryName)
+        coverThumbnailCache.remove(key)
+        viewModelScope.launch(Dispatchers.IO) {
+            coverDiskCache.remove(key)
+        }
     }
 
     private fun str(@StringRes resId: Int, vararg args: Any): String =
@@ -171,6 +226,92 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (leavingEditor) {
             viewModelScope.launch { repo.closeEditorSession() }
         }
+        if (screen == ActiveScreen.SETTINGS) {
+            refreshCacheStats()
+        }
+    }
+
+    fun refreshCacheStats() {
+        viewModelScope.launch {
+            val stats = withContext(Dispatchers.IO) {
+                computeCacheStats()
+            }
+            _uiState.update { it.copy(cacheStats = stats) }
+        }
+    }
+
+    fun clearAllCaches() {
+        viewModelScope.launch {
+            coverThumbnailCache.evictAll()
+            val stats = withContext(Dispatchers.IO) {
+                libraryScanCache.clear()
+                coverDiskCache.clear()
+                clearCacheDirectory(getApplication<Application>().cacheDir)
+                computeCacheStats()
+            }
+            _uiState.update {
+                it.copy(
+                    cacheStats = stats,
+                    statusMessage = str(R.string.msg_cache_cleared),
+                )
+            }
+        }
+    }
+
+    private fun persistLibraryCacheIfEnabled(items: List<CbzDocumentItem>, pruneOrphanCovers: Boolean = false) {
+        if (!_uiState.value.settings.allowLibraryCache) return
+        val treeUri = currentTreeUri ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            libraryScanCache.save(treeUri, items)
+            if (pruneOrphanCovers) {
+                coverDiskCache.pruneKeeping(libraryScanCache.allCachedCoverKeys())
+            }
+        }
+    }
+
+    private fun computeCacheStats(): CacheStorageStats {
+        val scanStats = libraryScanCache.stats()
+        val coverStats = coverDiskCache.stats()
+        val (_, tempBytes) = computeDirectoryStats(
+            getApplication<Application>().cacheDir,
+            excludeDirNames = setOf("library_cache", CoverThumbnailDiskCache.CACHE_DIR_NAME),
+        )
+        return CacheStorageStats(
+            libraryEntryCount = scanStats.entryCount,
+            libraryBytes = scanStats.sizeBytes,
+            coverCount = coverStats.fileCount,
+            coverBytes = coverStats.sizeBytes,
+            tempBytes = tempBytes,
+        )
+    }
+
+    private fun computeDirectoryStats(dir: File?, excludeDirNames: Set<String> = emptySet()): Pair<Int, Long> {
+        if (dir == null || !dir.exists()) return 0 to 0L
+        var count = 0
+        var bytes = 0L
+        val stack = ArrayDeque<File>()
+        stack.add(dir)
+        while (stack.isNotEmpty()) {
+            val current = stack.removeLast()
+            val children = current.listFiles() ?: continue
+            for (child in children) {
+                if (current == dir && child.name in excludeDirNames) continue
+                if (child.isDirectory) {
+                    stack.add(child)
+                } else if (child.isFile) {
+                    count++
+                    bytes += child.length().coerceAtLeast(0L)
+                }
+            }
+        }
+        return count to bytes
+    }
+
+    private fun clearCacheDirectory(dir: File?) {
+        if (dir == null || !dir.exists()) return
+        dir.listFiles()?.forEach { child ->
+            runCatching { child.deleteRecursively() }
+        }
     }
 
     override fun onCleared() {
@@ -187,6 +328,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 newSettings.lastCompressionSliderLevel.coerceIn(0, 9)
             },
         )
+        val prevAllowCache = _uiState.value.settings.allowLibraryCache
         prefs.save(normalized)
         _uiState.update { state ->
             state.copy(
@@ -194,9 +336,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 editor = state.editor?.copy(compressionLevel = normalized.zipCompressionLevel),
             )
         }
+        if (!normalized.allowLibraryCache) {
+            coverThumbnailCache.evictAll()
+            viewModelScope.launch {
+                val stats = withContext(Dispatchers.IO) {
+                    libraryScanCache.clear()
+                    coverDiskCache.clear()
+                    computeCacheStats()
+                }
+                _uiState.update { it.copy(cacheStats = stats) }
+            }
+        } else if (!prevAllowCache) {
+            val treeUri = currentTreeUri
+            val currentItems = _uiState.value.items
+            if (treeUri != null && currentItems.isNotEmpty()) {
+                viewModelScope.launch {
+                    val stats = withContext(Dispatchers.IO) {
+                        libraryScanCache.save(treeUri, currentItems)
+                        computeCacheStats()
+                    }
+                    _uiState.update { it.copy(cacheStats = stats) }
+                }
+            }
+        }
     }
 
     fun openFolder(treeUri: Uri, persist: Boolean = true) {
+        currentTreeUri = treeUri
         if (persist) {
             val updated = _uiState.value.settings.copy(lastFolderUri = treeUri.toString())
             prefs.save(updated)
@@ -210,8 +376,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             runCatching {
+                val useCache = _uiState.value.settings.allowLibraryCache
+                val cachedByUri = if (useCache) {
+                    withContext(Dispatchers.IO) {
+                        libraryScanCache.load(treeUri).associateBy { it.uri.toString() }
+                    }
+                } else {
+                    emptyMap()
+                }
                 val folderName = repo.resolveFolderDisplayName(treeUri)
-                val loaded = repo.listFolder(treeUri) { processed, total ->
+                val loaded = repo.listFolder(treeUri, cachedByUri) { processed, total ->
                     _uiState.update {
                         it.copy(
                             progress = ProgressState(
@@ -228,6 +402,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .onSuccess { (folderName, loaded) ->
                     coverThumbnailCache.evictAll()
                     val sortedLoaded = sortLibraryItems(loaded)
+                    persistLibraryCacheIfEnabled(sortedLoaded, pruneOrphanCovers = true)
                     _uiState.update {
                         it.copy(
                             currentFolderName = folderName,
@@ -438,6 +613,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         statusMessage = str(R.string.msg_save_complete, formatBytes(res.beforeBytes), formatBytes(res.afterBytes)),
                     )
                 }
+                persistLibraryCacheIfEnabled(_uiState.value.items)
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(
@@ -470,6 +646,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         statusMessage = str(R.string.msg_xml_deleted),
                     )
                 }
+                persistLibraryCacheIfEnabled(_uiState.value.items)
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(
@@ -507,6 +684,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         statusMessage = str(R.string.msg_rename_complete, actualName),
                     )
                 }
+                persistLibraryCacheIfEnabled(_uiState.value.items)
             } else {
                 _uiState.update {
                     it.copy(
@@ -725,6 +903,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
+            if (shouldAdoptDestAsLibrary) {
+                currentTreeUri = importState.destTreeUri
+            }
             _uiState.update {
                 it.copy(
                     settings = updatedSettings,
@@ -734,6 +915,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     statusMessage = summaryMsg,
                 )
             }
+            persistLibraryCacheIfEnabled(_uiState.value.items)
         }
     }
 
@@ -780,6 +962,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     statusMessage = summaryMsg,
                 )
             }
+            persistLibraryCacheIfEnabled(_uiState.value.items)
         }
     }
 
@@ -835,6 +1018,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     ),
                 )
             }
+            persistLibraryCacheIfEnabled(_uiState.value.items)
         }
     }
 
@@ -877,6 +1061,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     statusMessage = str(R.string.msg_batch_tags_done, successCount, targets.size),
                 )
             }
+            persistLibraryCacheIfEnabled(_uiState.value.items)
         }
     }
 
@@ -919,6 +1104,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     statusMessage = str(R.string.msg_batch_parse_done, successCount, targets.size),
                 )
             }
+            persistLibraryCacheIfEnabled(_uiState.value.items)
         }
     }
 
@@ -1032,6 +1218,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     statusMessage = summaryMsg,
                 )
             }
+            persistLibraryCacheIfEnabled(_uiState.value.items)
         }
     }
 

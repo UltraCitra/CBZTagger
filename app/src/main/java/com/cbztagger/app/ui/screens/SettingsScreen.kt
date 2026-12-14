@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,6 +73,7 @@ import com.cbztagger.app.R
 import com.cbztagger.app.data.AppLanguage
 import com.cbztagger.app.data.AppSettings
 import com.cbztagger.app.data.AppTheme
+import com.cbztagger.app.ui.CacheStorageStats
 import com.cbztagger.app.ui.components.AppAlertDialog
 import com.cbztagger.app.ui.components.EInkDismissButton
 import com.cbztagger.app.ui.components.EInkOptionPickerDialog
@@ -78,12 +82,15 @@ import com.cbztagger.app.ui.components.RenameOptionsSection
 import com.cbztagger.app.ui.components.ZipCompressionControl
 import com.cbztagger.app.ui.components.eInkCardBorder
 import com.cbztagger.app.ui.theme.LocalEInkMode
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    cacheStats: CacheStorageStats,
     onUpdateSettings: (AppSettings) -> Unit,
+    onClearCache: () -> Unit,
     onChangeLanguage: (String) -> Unit,
     onPickExternalFolder: () -> Unit,
     onBack: () -> Unit,
@@ -338,7 +345,7 @@ fun SettingsScreen(
                     },
                     useLocalizedPresetLabels = true,
                     useSwitches = true,
-                    showPresets = false,
+                    showPresets = !isEInk,
                 )
             }
         }
@@ -446,6 +453,88 @@ fun SettingsScreen(
                             }
                         },
                     )
+                }
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_library_cache_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_library_cache_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = settings.allowLibraryCache,
+                        onCheckedChange = { checked ->
+                            onUpdateSettings(settings.copy(allowLibraryCache = checked))
+                        },
+                    )
+                }
+                Surface(
+                    color = if (isEInk) {
+                        MaterialTheme.colorScheme.surface
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    border = if (isEInk) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        SettingsCacheStatRow(
+                            label = stringResource(R.string.settings_cache_library, cacheStats.libraryEntryCount),
+                            value = formatCacheSize(cacheStats.libraryBytes),
+                        )
+                        SettingsCacheStatRow(
+                            label = stringResource(R.string.settings_cache_covers, cacheStats.coverCount),
+                            value = formatCacheSize(cacheStats.coverBytes),
+                        )
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(
+                                alpha = if (isEInk) 1f else 0.6f,
+                            ),
+                        )
+                        SettingsCacheStatRow(
+                            label = stringResource(R.string.settings_cache_total),
+                            value = formatCacheSize(cacheStats.totalBytes),
+                            emphasize = true,
+                        )
+                    }
+                }
+                val hasCacheToClear = cacheStats.totalBytes > 0L || cacheStats.totalCount > 0
+                if (isEInk) {
+                    OutlinedButton(
+                        onClick = onClearCache,
+                        enabled = hasCacheToClear,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.settings_cache_clear))
+                    }
+                } else {
+                    Button(
+                        onClick = onClearCache,
+                        enabled = hasCacheToClear,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.18f),
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.settings_cache_clear))
+                    }
                 }
             }
         }
@@ -568,7 +657,7 @@ fun SettingsScreen(
         },
     ) { padding ->
         if (isEInk) {
-            val totalSettingsPages = 5
+            val totalSettingsPages = 6
             val safePage = eInkSettingsPage.coerceIn(0, totalSettingsPages - 1)
             val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             val eInkScrollState = rememberScrollState()
@@ -594,10 +683,8 @@ fun SettingsScreen(
                         1 -> externalCard()
                         2 -> listsPreviewCard()
                         3 -> renameCard()
-                        else -> {
-                            themeLanguageCard()
-                            aboutCard()
-                        }
+                        4 -> themeLanguageCard()
+                        else -> aboutCard()
                     }
                 }
                 if (!isImeVisible) {
@@ -919,6 +1006,45 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
 9. Accepting Warranty or Additional Liability. While redistributing the Work or Derivative Works thereof, You may choose to offer, and charge a fee for, acceptance of support, warranty, indemnity, or other liability obligations and/or rights consistent with this License.
 """.trimIndent()
+
+@Composable
+private fun SettingsCacheStatRow(
+    label: String,
+    value: String,
+    emphasize: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            style = if (emphasize) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+            fontWeight = if (emphasize) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (emphasize) colors.onSurface else colors.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = if (emphasize) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+            fontWeight = if (emphasize) FontWeight.Bold else FontWeight.Medium,
+            color = if (emphasize) colors.primary else colors.onSurface,
+        )
+    }
+}
+
+private fun formatCacheSize(bytes: Long): String {
+    if (bytes <= 0L) return "0 B"
+    val kb = 1024.0
+    val mb = kb * 1024.0
+    val gb = mb * 1024.0
+    return when {
+        bytes >= gb -> String.format(Locale.US, "%.2f GB", bytes / gb)
+        bytes >= mb -> String.format(Locale.US, "%.1f MB", bytes / mb)
+        bytes >= kb -> String.format(Locale.US, "%.0f KB", bytes / kb)
+        else -> "$bytes B"
+    }
+}
 
 private val MIT_LICENSE_TEXT = """
 MIT License

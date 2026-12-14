@@ -1151,6 +1151,7 @@ private fun PagesTab(
     }
     var showRangeDialog by remember { mutableStateOf(false) }
     var showBatchTypeDialog by remember { mutableStateOf(false) }
+    var showBatchTypeMenu by remember { mutableStateOf(false) }
     var showEInkBatchControlsDialog by remember { mutableStateOf(false) }
     var attrDialogPageIndex by remember { mutableStateOf<Int?>(null) }
     var showSequentialRenameDialog by remember { mutableStateOf(false) }
@@ -1365,14 +1366,92 @@ private fun PagesTab(
                             )
                         }
 
-                        Button(
-                            onClick = { showBatchTypeDialog = true },
-                            enabled = selectedIndices.isNotEmpty(),
-                            colors = eInkPrimaryButtonColors(isEInk),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(R.string.pages_btn_apply_type, selectedIndices.size))
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = {
+                                    if (isEInk) {
+                                        showBatchTypeDialog = true
+                                    } else {
+                                        showBatchTypeMenu = true
+                                    }
+                                },
+                                enabled = selectedIndices.isNotEmpty(),
+                                colors = eInkPrimaryButtonColors(isEInk),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.pages_btn_apply_type, selectedIndices.size))
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                            }
+                            if (!isEInk) {
+                                DropdownMenu(
+                                    expanded = showBatchTypeMenu,
+                                    onDismissRequest = { showBatchTypeMenu = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.pages_type_none)) },
+                                        onClick = {
+                                            showBatchTypeMenu = false
+                                            onReplaceAllPages(
+                                                PageBatchHelper.applyTypeToSelection(
+                                                    normalizedPages,
+                                                    pageCount,
+                                                    selectedIndices,
+                                                    "",
+                                                ),
+                                            )
+                                            selectedIndices = emptySet()
+                                        },
+                                    )
+                                    PageType.entries.forEach { pt ->
+                                        DropdownMenuItem(
+                                            text = { Text(pt.localizedLabel()) },
+                                            onClick = {
+                                                showBatchTypeMenu = false
+                                                onReplaceAllPages(
+                                                    PageBatchHelper.applyTypeToSelection(
+                                                        normalizedPages,
+                                                        pageCount,
+                                                        selectedIndices,
+                                                        pt.xmlValue,
+                                                    ),
+                                                )
+                                                selectedIndices = emptySet()
+                                            },
+                                        )
+                                    }
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.pages_double_set_batch)) },
+                                        onClick = {
+                                            showBatchTypeMenu = false
+                                            onReplaceAllPages(
+                                                PageBatchHelper.applyDoublePageToSelection(
+                                                    normalizedPages,
+                                                    pageCount,
+                                                    selectedIndices,
+                                                    true,
+                                                ),
+                                            )
+                                            selectedIndices = emptySet()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.pages_double_clear_batch)) },
+                                        onClick = {
+                                            showBatchTypeMenu = false
+                                            onReplaceAllPages(
+                                                PageBatchHelper.applyDoublePageToSelection(
+                                                    normalizedPages,
+                                                    pageCount,
+                                                    selectedIndices,
+                                                    null,
+                                                ),
+                                            )
+                                            selectedIndices = emptySet()
+                                        },
+                                    )
+                                }
+                            }
                         }
                         }
                     }
@@ -1561,10 +1640,51 @@ private fun PagesTab(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 )
                             }
-                        } else {
+                        } else if (isEInk) {
                             TextButton(onClick = { attrDialogPageIndex = idx }) {
                                 Text(pageInfo.type.ifBlank { normalLabel })
                                 Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                            }
+                        } else {
+                            var typeExpanded by remember { mutableStateOf(false) }
+                            Box {
+                                TextButton(onClick = { typeExpanded = true }) {
+                                    Text(pageInfo.type.ifBlank { normalLabel })
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                                }
+                                DropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.pages_type_none)) },
+                                        onClick = {
+                                            typeExpanded = false
+                                            onUpdatePage(idx, pageInfo.copy(type = ""))
+                                        },
+                                    )
+                                    PageType.entries.forEach { pt ->
+                                        DropdownMenuItem(
+                                            text = { Text(pt.localizedLabel()) },
+                                            onClick = {
+                                                typeExpanded = false
+                                                onUpdatePage(idx, pageInfo.copy(type = pt.xmlValue))
+                                            },
+                                        )
+                                    }
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                stringResource(
+                                                    if (pageInfo.doublePage == true) R.string.pages_double_clear else R.string.pages_double_set,
+                                                ),
+                                            )
+                                        },
+                                        onClick = {
+                                            typeExpanded = false
+                                            val next = if (pageInfo.doublePage == true) null else true
+                                            onUpdatePage(idx, pageInfo.copy(doublePage = next))
+                                        },
+                                    )
+                                }
                             }
                         }
                     }

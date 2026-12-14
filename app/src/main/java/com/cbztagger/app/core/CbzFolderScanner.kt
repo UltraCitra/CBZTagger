@@ -6,6 +6,8 @@ data class FolderEntry(
     val id: String,
     val name: String,
     val isDirectory: Boolean,
+    val sizeBytes: Long = 0L,
+    val lastModified: Long = 0L,
 )
 
 data class DiscoveredCbzFile(
@@ -13,6 +15,8 @@ data class DiscoveredCbzFile(
     val name: String,
     val parentId: String,
     val relativeFolder: String,
+    val sizeBytes: Long = 0L,
+    val lastModified: Long = 0L,
 )
 
 object CbzFolderScanner {
@@ -55,6 +59,8 @@ object CbzFolderScanner {
                     name = file.name,
                     parentId = dirId,
                     relativeFolder = relFolder,
+                    sizeBytes = file.sizeBytes,
+                    lastModified = file.lastModified,
                 )
             }
 

@@ -418,7 +418,9 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
 
                 ActiveScreen.SETTINGS -> SettingsScreen(
                     settings = state.settings,
+                    cacheStats = state.cacheStats,
                     onUpdateSettings = { viewModel.updateSettings(it) },
+                    onClearCache = { viewModel.clearAllCaches() },
                     onChangeLanguage = { languageCode ->
                         viewModel.updateAppLanguage(languageCode)
                         AppLocaleHelper.applyLanguage(context.applicationContext, languageCode)

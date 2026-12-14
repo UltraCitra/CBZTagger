@@ -37,6 +37,7 @@ data class CbzDocumentItem(
     val coverEntryName: String?,
     val parentDocId: String? = null,
     val relativeFolder: String = "",
+    val lastModified: Long = 0L,
 ) {
     val librarySortKey: String
         get() = comicInfo.librarySortKey(displayName)
@@ -120,27 +121,48 @@ class SafCbzRepository(private val context: Context) {
 
     suspend fun listFolder(
         treeUri: Uri,
+        cachedByUri: Map<String, CbzDocumentItem> = emptyMap(),
         onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> },
     ): List<CbzDocumentItem> = withContext(Dispatchers.IO) {
         val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
         if (rootDocId != null) {
             val discovered = CbzFolderScanner.collectRecursively(rootDocId) { dirId ->
                 queryChildren(treeUri, dirId).map { child ->
-                    FolderEntry(id = child.docId, name = child.name, isDirectory = child.isDirectory)
+                    FolderEntry(
+                        id = child.docId,
+                        name = child.name,
+                        isDirectory = child.isDirectory,
+                        sizeBytes = child.sizeBytes,
+                        lastModified = child.lastModified,
+                    )
                 }
             }
             val total = discovered.size
             return@withContext discovered.mapIndexedNotNull { idx, file ->
                 onProgress(idx + 1, total)
                 val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, file.id)
-                runCatching {
-                    inspectUri(
-                        uri = docUri,
-                        knownName = file.name,
+                val cached = cachedByUri[docUri.toString()]
+                val cacheValid = cached != null &&
+                    cached.displayName == file.name &&
+                    (file.sizeBytes > 0L || file.lastModified > 0L) &&
+                    (file.sizeBytes <= 0L || cached.sizeBytes == file.sizeBytes) &&
+                    (file.lastModified <= 0L || cached.lastModified == file.lastModified)
+                if (cacheValid) {
+                    cached!!.copy(
                         parentDocId = file.parentId,
                         relativeFolder = file.relativeFolder,
                     )
-                }.getOrNull()
+                } else {
+                    runCatching {
+                        inspectUri(
+                            uri = docUri,
+                            knownName = file.name,
+                            parentDocId = file.parentId,
+                            relativeFolder = file.relativeFolder,
+                            knownLastModified = file.lastModified,
+                        )
+                    }.getOrNull()
+                }
             }.sortedWith(CbzDocumentItem.LIBRARY_COMPARATOR)
         }
 
@@ -163,13 +185,27 @@ class SafCbzRepository(private val context: Context) {
         val total = cbzDocs.size
         cbzDocs.mapIndexedNotNull { idx, (doc, rel) ->
             onProgress(idx + 1, total)
-            runCatching {
-                inspectUri(
-                    uri = doc.uri,
-                    knownName = doc.name ?: resolveDisplayName(doc.uri),
-                    relativeFolder = rel,
-                )
-            }.getOrNull()
+            val docName = doc.name ?: resolveDisplayName(doc.uri)
+            val docSize = doc.length()
+            val docMod = doc.lastModified()
+            val cached = cachedByUri[doc.uri.toString()]
+            val cacheValid = cached != null &&
+                cached.displayName == docName &&
+                (docSize > 0L || docMod > 0L) &&
+                (docSize <= 0L || cached.sizeBytes == docSize) &&
+                (docMod <= 0L || cached.lastModified == docMod)
+            if (cacheValid) {
+                cached!!.copy(relativeFolder = rel)
+            } else {
+                runCatching {
+                    inspectUri(
+                        uri = doc.uri,
+                        knownName = docName,
+                        relativeFolder = rel,
+                        knownLastModified = docMod,
+                    )
+                }.getOrNull()
+            }
         }.sortedWith(CbzDocumentItem.LIBRARY_COMPARATOR)
     }
 
@@ -364,6 +400,7 @@ class SafCbzRepository(private val context: Context) {
                 compressionSummary = summary.compressionSummary,
                 coverEntryName = summary.pageNames.firstOrNull(),
                 parentDocId = destRootDocId,
+                lastModified = resolveLastModified(createdUri),
             )
 
             if (deleteSourceAfterImport && !candidate.isRootFolderItself) {
@@ -381,8 +418,10 @@ class SafCbzRepository(private val context: Context) {
         knownName: String? = null,
         parentDocId: String? = null,
         relativeFolder: String = "",
+        knownLastModified: Long? = null,
     ): CbzDocumentItem = withContext(Dispatchers.IO) {
         val displayName = knownName ?: resolveDisplayName(uri)
+        val lastMod = knownLastModified ?: resolveLastModified(uri)
         withTempCopy(uri) { tempFile ->
             val summary: CbzSummary = CbzArchive.inspect(tempFile)
             CbzDocumentItem(
@@ -396,8 +435,28 @@ class SafCbzRepository(private val context: Context) {
                 coverEntryName = summary.pageNames.firstOrNull(),
                 parentDocId = parentDocId,
                 relativeFolder = relativeFolder,
+                lastModified = lastMod,
             )
         }
+    }
+
+    suspend fun resolveLastModified(uri: Uri): Long = withContext(Dispatchers.IO) {
+        runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                val idx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                if (idx >= 0 && cursor.moveToFirst() && !cursor.isNull(idx)) {
+                    cursor.getLong(idx)
+                } else {
+                    0L
+                }
+            } ?: 0L
+        }.getOrDefault(0L)
     }
 
     suspend fun loadPageNames(uri: Uri): List<String> = withContext(Dispatchers.IO) {
