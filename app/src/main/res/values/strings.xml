@@ -109,26 +109,36 @@
     <string name="editor_field_year">Year</string>
     <string name="editor_field_month">Month</string>
     <string name="editor_field_day">Day</string>
-    <string name="editor_field_genre">Genre (comma-separated)</string>
+    <string name="editor_section_basic">Basic Info</string>
+    <string name="editor_section_publication">Publication &amp; Format</string>
+    <string name="editor_section_summary_notes">Summary &amp; Notes</string>
+    <string name="editor_field_genre">Genre</string>
+    <string name="editor_placeholder_genre">Comma-separated</string>
     <string name="editor_field_genre_short">Genre</string>
-    <string name="editor_field_language">Language (en/ko/ja)</string>
+    <string name="editor_field_language">Language</string>
+    <string name="editor_placeholder_language">en, ko, ja</string>
     <string name="editor_field_bw">Black &amp; White</string>
     <string name="editor_field_summary">Summary</string>
     <string name="editor_field_notes">Notes</string>
     <string name="editor_section_credits">Credits</string>
+    <string name="editor_section_other_credits">Other Credits</string>
     <string name="editor_field_inker">Inker</string>
     <string name="editor_field_colorist">Colorist</string>
     <string name="editor_field_letterer">Letterer</string>
     <string name="editor_field_cover_artist">Cover Artist</string>
     <string name="editor_field_editor">Editor</string>
-    <string name="editor_section_extra">Additional Info</string>
+    <string name="editor_section_extra">Story &amp; Tags</string>
+    <string name="editor_section_other_info">Other Info</string>
+    <string name="editor_section_expand">Expand section</string>
+    <string name="editor_section_collapse">Collapse section</string>
     <string name="editor_field_story_arc">Story Arc</string>
     <string name="editor_field_series_group">Series Group</string>
     <string name="editor_field_characters">Characters</string>
     <string name="editor_field_teams">Teams</string>
     <string name="editor_field_locations">Locations</string>
     <string name="editor_field_age_rating">Age Rating</string>
-    <string name="editor_field_format">Format (TPB, etc.)</string>
+    <string name="editor_field_format">Format</string>
+    <string name="editor_placeholder_format">TPB, Oneshot…</string>
     <string name="editor_field_scan_info">Scan Information</string>
     <string name="editor_field_web">Web Link</string>
 
@@ -197,7 +207,7 @@
     <string name="import_confirm_button">Import (%1$d)</string>
 
     <!-- TagInputControls -->
-    <string name="manga_selector_label">Reading Direction (Manga)</string>
+    <string name="manga_selector_label">Reading Direction</string>
     <string name="manga_option_none">Not specified</string>
     <string name="manga_option_yes">Yes (Manga)</string>
     <string name="manga_option_rtl">YesAndRightToLeft (Manga · R→L)</string>

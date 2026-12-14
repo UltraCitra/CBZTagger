@@ -57,11 +57,14 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -116,6 +119,7 @@ import com.cbztagger.app.data.AppSettings
 import com.cbztagger.app.ui.EditorState
 import com.cbztagger.app.ui.MainViewModel
 import com.cbztagger.app.ui.components.AuthorCreditInput
+import com.cbztagger.app.ui.components.EditorTextField
 import com.cbztagger.app.ui.components.FastScrollIndicator
 import com.cbztagger.app.ui.components.FastScrollbarMath
 import com.cbztagger.app.ui.components.LazyListFastScrollbar
@@ -393,187 +397,267 @@ private fun BasicInfoTab(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 76.dp, height = 108.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
+        // Card 1: Cover & core identity
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (coverThumbnail != null) {
-                    Image(
-                        bitmap = coverThumbnail.asImageBitmap(),
-                        contentDescription = stringResource(R.string.editor_cd_cover),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(32.dp))
+                Text(
+                    text = stringResource(R.string.editor_section_basic),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 72.dp, height = 104.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (coverThumbnail != null) {
+                            Image(
+                                bitmap = coverThumbnail.asImageBitmap(),
+                                contentDescription = stringResource(R.string.editor_cd_cover),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(32.dp))
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        EditorTextField(
+                            value = info.series,
+                            onValueChange = { v -> onDraftChange { it.copy(series = v) } },
+                            label = stringResource(R.string.editor_field_series),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedButton(
+                            onClick = onParseFilename,
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        ) {
+                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.editor_btn_auto_fill),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = info.series,
-                    onValueChange = { v -> onDraftChange { it.copy(series = v) } },
-                    label = { Text(stringResource(R.string.editor_field_series)) },
-                    singleLine = true,
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    EditorTextField(
+                        value = info.number,
+                        onValueChange = { v -> onDraftChange { it.copy(number = v) } },
+                        label = stringResource(R.string.editor_field_number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    EditorTextField(
+                        value = info.count?.toString().orEmpty(),
+                        onValueChange = { v -> onDraftChange { it.copy(count = v.filter(Char::isDigit).toIntOrNull()) } },
+                        label = stringResource(R.string.editor_field_count),
+                        modifier = Modifier.weight(1f),
+                    )
+                    EditorTextField(
+                        value = info.volume?.toString().orEmpty(),
+                        onValueChange = { v -> onDraftChange { it.copy(volume = v.filter(Char::isDigit).toIntOrNull()) } },
+                        label = stringResource(R.string.editor_field_volume),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                val canGenerateTitle = info.series.isNotBlank() && info.number.isNotBlank()
+                EditorTextField(
+                    value = info.title,
+                    onValueChange = { v -> onDraftChange { it.copy(title = v) } },
+                    label = stringResource(R.string.editor_field_title),
+                    trailingIcon = {
+                        TextButton(
+                            onClick = {
+                                val generated = "${info.series.trim()} ${info.number.trim()}"
+                                onDraftChange { it.copy(title = generated) }
+                            },
+                            enabled = canGenerateTitle,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(end = 4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.editor_btn_series_number),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedButton(onClick = onParseFilename, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.editor_btn_auto_fill))
+            }
+        }
+
+        // Card 2: Publication & classification
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.editor_section_publication),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    EditorTextField(
+                        value = info.publisher,
+                        onValueChange = { v -> onDraftChange { it.copy(publisher = v) } },
+                        label = stringResource(R.string.editor_field_publisher),
+                        modifier = Modifier.weight(1f),
+                    )
+                    EditorTextField(
+                        value = info.imprint,
+                        onValueChange = { v -> onDraftChange { it.copy(imprint = v) } },
+                        label = stringResource(R.string.editor_field_imprint),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    EditorTextField(
+                        value = info.year?.toString().orEmpty(),
+                        onValueChange = { v -> onDraftChange { it.copy(year = v.filter(Char::isDigit).take(4).toIntOrNull()) } },
+                        label = stringResource(R.string.editor_field_year),
+                        modifier = Modifier.weight(1f),
+                    )
+                    EditorTextField(
+                        value = info.month?.toString().orEmpty(),
+                        onValueChange = { v -> onDraftChange { it.copy(month = v.filter(Char::isDigit).take(2).toIntOrNull()) } },
+                        label = stringResource(R.string.editor_field_month),
+                        modifier = Modifier.weight(1f),
+                    )
+                    EditorTextField(
+                        value = info.day?.toString().orEmpty(),
+                        onValueChange = { v -> onDraftChange { it.copy(day = v.filter(Char::isDigit).take(2).toIntOrNull()) } },
+                        label = stringResource(R.string.editor_field_day),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    EditorTextField(
+                        value = info.genre,
+                        onValueChange = { v -> onDraftChange { it.copy(genre = v) } },
+                        label = stringResource(R.string.editor_field_genre),
+                        placeholder = stringResource(R.string.editor_placeholder_genre),
+                        modifier = Modifier.weight(2f),
+                    )
+                    EditorTextField(
+                        value = info.languageIso,
+                        onValueChange = { v -> onDraftChange { it.copy(languageIso = v) } },
+                        label = stringResource(R.string.editor_field_language),
+                        placeholder = stringResource(R.string.editor_placeholder_language),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                MangaSelectorRow(
+                    manga = info.manga,
+                    onMangaChange = { v -> onDraftChange { it.copy(manga = v) } },
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            val next = info.blackAndWhite != true
+                            onDraftChange { it.copy(blackAndWhite = if (next) true else null) }
+                        },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.editor_field_bw), style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = info.blackAndWhite == true,
+                        onCheckedChange = { checked -> onDraftChange { it.copy(blackAndWhite = if (checked) true else null) } },
+                    )
                 }
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = info.number,
-                onValueChange = { v -> onDraftChange { it.copy(number = v) } },
-                label = { Text(stringResource(R.string.editor_field_number)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                value = info.count?.toString().orEmpty(),
-                onValueChange = { v -> onDraftChange { it.copy(count = v.filter(Char::isDigit).toIntOrNull()) } },
-                label = { Text(stringResource(R.string.editor_field_count)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                value = info.volume?.toString().orEmpty(),
-                onValueChange = { v -> onDraftChange { it.copy(volume = v.filter(Char::isDigit).toIntOrNull()) } },
-                label = { Text(stringResource(R.string.editor_field_volume)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedTextField(
-                value = info.title,
-                onValueChange = { v -> onDraftChange { it.copy(title = v) } },
-                label = { Text(stringResource(R.string.editor_field_title)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            val canGenerateTitle = info.series.isNotBlank() && info.number.isNotBlank()
-            FilledTonalButton(
-                onClick = {
-                    val generated = "${info.series.trim()} ${info.number.trim()}"
-                    onDraftChange { it.copy(title = generated) }
-                },
-                enabled = canGenerateTitle,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+        // Card 3: Summary & notes
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(stringResource(R.string.editor_btn_series_number), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                Text(
+                    text = stringResource(R.string.editor_section_summary_notes),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                EditorTextField(
+                    value = info.summary,
+                    onValueChange = { v -> onDraftChange { it.copy(summary = v) } },
+                    label = stringResource(R.string.editor_field_summary),
+                    singleLine = false,
+                    minLines = 3,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                EditorTextField(
+                    value = info.notes,
+                    onValueChange = { v -> onDraftChange { it.copy(notes = v) } },
+                    label = stringResource(R.string.editor_field_notes),
+                    singleLine = false,
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
+    }
+}
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = info.publisher,
-                onValueChange = { v -> onDraftChange { it.copy(publisher = v) } },
-                label = { Text(stringResource(R.string.editor_field_publisher)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                value = info.imprint,
-                onValueChange = { v -> onDraftChange { it.copy(imprint = v) } },
-                label = { Text(stringResource(R.string.editor_field_imprint)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = info.year?.toString().orEmpty(),
-                onValueChange = { v -> onDraftChange { it.copy(year = v.filter(Char::isDigit).take(4).toIntOrNull()) } },
-                label = { Text(stringResource(R.string.editor_field_year)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                value = info.month?.toString().orEmpty(),
-                onValueChange = { v -> onDraftChange { it.copy(month = v.filter(Char::isDigit).take(2).toIntOrNull()) } },
-                label = { Text(stringResource(R.string.editor_field_month)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                value = info.day?.toString().orEmpty(),
-                onValueChange = { v -> onDraftChange { it.copy(day = v.filter(Char::isDigit).take(2).toIntOrNull()) } },
-                label = { Text(stringResource(R.string.editor_field_day)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = info.genre,
-                onValueChange = { v -> onDraftChange { it.copy(genre = v) } },
-                label = { Text(stringResource(R.string.editor_field_genre)) },
-                singleLine = true,
-                modifier = Modifier.weight(2f),
-            )
-            OutlinedTextField(
-                value = info.languageIso,
-                onValueChange = { v -> onDraftChange { it.copy(languageIso = v) } },
-                label = { Text(stringResource(R.string.editor_field_language)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        MangaSelectorRow(
-            manga = info.manga,
-            onMangaChange = { v -> onDraftChange { it.copy(manga = v) } },
+@Composable
+private fun CollapsibleSectionHeader(
+    title: String,
+    filledCount: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    isSubHeader: Boolean = false,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onToggle)
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (!expanded && filledCount > 0) "$title ($filledCount)" else title,
+            style = if (isSubHeader) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
+            fontWeight = if (isSubHeader) FontWeight.SemiBold else FontWeight.Bold,
+            color = if (isSubHeader) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.editor_field_bw), style = MaterialTheme.typography.bodyMedium)
-            Switch(
-                checked = info.blackAndWhite == true,
-                onCheckedChange = { checked -> onDraftChange { it.copy(blackAndWhite = if (checked) true else null) } },
-            )
-        }
-
-        OutlinedTextField(
-            value = info.summary,
-            onValueChange = { v -> onDraftChange { it.copy(summary = v) } },
-            label = { Text(stringResource(R.string.editor_field_summary)) },
-            minLines = 3,
-            maxLines = 6,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        OutlinedTextField(
-            value = info.notes,
-            onValueChange = { v -> onDraftChange { it.copy(notes = v) } },
-            label = { Text(stringResource(R.string.editor_field_notes)) },
-            minLines = 2,
-            maxLines = 4,
-            modifier = Modifier.fillMaxWidth(),
+        Icon(
+            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            contentDescription = stringResource(
+                if (expanded) R.string.editor_section_collapse else R.string.editor_section_expand,
+            ),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
         )
     }
 }
@@ -584,39 +668,202 @@ private fun CreditsAndDetailsTab(
     info: ComicInfo,
     onDraftChange: ((ComicInfo) -> ComicInfo) -> Unit,
 ) {
+    val otherCreditsFilledCount = listOf(
+        info.inker,
+        info.colorist,
+        info.letterer,
+        info.coverArtist,
+        info.editor,
+    ).count { it.isNotBlank() }
+    val storyTagsFilledCount = listOf(
+        info.storyArc,
+        info.seriesGroup,
+        info.ageRating,
+        info.format,
+        info.characters,
+        info.teams,
+        info.locations,
+    ).count { it.isNotBlank() }
+    val otherInfoFilledCount = listOf(
+        info.scanInformation,
+        info.web,
+    ).count { it.isNotBlank() }
+
+    var otherCreditsExpanded by rememberSaveable(itemUri.toString()) { mutableStateOf(otherCreditsFilledCount > 0) }
+    var storyTagsExpanded by rememberSaveable(itemUri.toString()) { mutableStateOf(storyTagsFilledCount > 0) }
+    var otherInfoExpanded by rememberSaveable(itemUri.toString()) { mutableStateOf(otherInfoFilledCount > 0) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(stringResource(R.string.editor_section_credits), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        AuthorCreditInput(
-            writer = info.writer,
-            penciller = info.penciller,
-            resetKey = itemUri,
-            onChange = { w, p -> onDraftChange { it.copy(writer = w, penciller = p) } },
-        )
-        OutlinedTextField(value = info.inker, onValueChange = { v -> onDraftChange { it.copy(inker = v) } }, label = { Text(stringResource(R.string.editor_field_inker)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = info.colorist, onValueChange = { v -> onDraftChange { it.copy(colorist = v) } }, label = { Text(stringResource(R.string.editor_field_colorist)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = info.letterer, onValueChange = { v -> onDraftChange { it.copy(letterer = v) } }, label = { Text(stringResource(R.string.editor_field_letterer)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = info.coverArtist, onValueChange = { v -> onDraftChange { it.copy(coverArtist = v) } }, label = { Text(stringResource(R.string.editor_field_cover_artist)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = info.editor, onValueChange = { v -> onDraftChange { it.copy(editor = v) } }, label = { Text(stringResource(R.string.editor_field_editor)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-
-        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-        Text(stringResource(R.string.editor_section_extra), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        OutlinedTextField(value = info.storyArc, onValueChange = { v -> onDraftChange { it.copy(storyArc = v) } }, label = { Text(stringResource(R.string.editor_field_story_arc)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = info.seriesGroup, onValueChange = { v -> onDraftChange { it.copy(seriesGroup = v) } }, label = { Text(stringResource(R.string.editor_field_series_group)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = info.characters, onValueChange = { v -> onDraftChange { it.copy(characters = v) } }, label = { Text(stringResource(R.string.editor_field_characters)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = info.teams, onValueChange = { v -> onDraftChange { it.copy(teams = v) } }, label = { Text(stringResource(R.string.editor_field_teams)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = info.locations, onValueChange = { v -> onDraftChange { it.copy(locations = v) } }, label = { Text(stringResource(R.string.editor_field_locations)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(value = info.ageRating, onValueChange = { v -> onDraftChange { it.copy(ageRating = v) } }, label = { Text(stringResource(R.string.editor_field_age_rating)) }, singleLine = true, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = info.format, onValueChange = { v -> onDraftChange { it.copy(format = v) } }, label = { Text(stringResource(R.string.editor_field_format)) }, singleLine = true, modifier = Modifier.weight(1f))
+        // Card 1: Credits (Author always visible + collapsible Other Credits)
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.editor_section_credits),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                AuthorCreditInput(
+                    writer = info.writer,
+                    penciller = info.penciller,
+                    resetKey = itemUri,
+                    onChange = { w, p -> onDraftChange { it.copy(writer = w, penciller = p) } },
+                )
+                HorizontalDivider()
+                CollapsibleSectionHeader(
+                    title = stringResource(R.string.editor_section_other_credits),
+                    filledCount = otherCreditsFilledCount,
+                    expanded = otherCreditsExpanded,
+                    onToggle = { otherCreditsExpanded = !otherCreditsExpanded },
+                    isSubHeader = true,
+                )
+                AnimatedVisibility(visible = otherCreditsExpanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            EditorTextField(
+                                value = info.inker,
+                                onValueChange = { v -> onDraftChange { it.copy(inker = v) } },
+                                label = stringResource(R.string.editor_field_inker),
+                                modifier = Modifier.weight(1f),
+                            )
+                            EditorTextField(
+                                value = info.colorist,
+                                onValueChange = { v -> onDraftChange { it.copy(colorist = v) } },
+                                label = stringResource(R.string.editor_field_colorist),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            EditorTextField(
+                                value = info.letterer,
+                                onValueChange = { v -> onDraftChange { it.copy(letterer = v) } },
+                                label = stringResource(R.string.editor_field_letterer),
+                                modifier = Modifier.weight(1f),
+                            )
+                            EditorTextField(
+                                value = info.coverArtist,
+                                onValueChange = { v -> onDraftChange { it.copy(coverArtist = v) } },
+                                label = stringResource(R.string.editor_field_cover_artist),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        EditorTextField(
+                            value = info.editor,
+                            onValueChange = { v -> onDraftChange { it.copy(editor = v) } },
+                            label = stringResource(R.string.editor_field_editor),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
         }
-        OutlinedTextField(value = info.scanInformation, onValueChange = { v -> onDraftChange { it.copy(scanInformation = v) } }, label = { Text(stringResource(R.string.editor_field_scan_info)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = info.web, onValueChange = { v -> onDraftChange { it.copy(web = v) } }, label = { Text(stringResource(R.string.editor_field_web)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+
+        // Card 2: Story & Tags (collapsible)
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CollapsibleSectionHeader(
+                    title = stringResource(R.string.editor_section_extra),
+                    filledCount = storyTagsFilledCount,
+                    expanded = storyTagsExpanded,
+                    onToggle = { storyTagsExpanded = !storyTagsExpanded },
+                )
+                AnimatedVisibility(visible = storyTagsExpanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            EditorTextField(
+                                value = info.storyArc,
+                                onValueChange = { v -> onDraftChange { it.copy(storyArc = v) } },
+                                label = stringResource(R.string.editor_field_story_arc),
+                                modifier = Modifier.weight(1f),
+                            )
+                            EditorTextField(
+                                value = info.seriesGroup,
+                                onValueChange = { v -> onDraftChange { it.copy(seriesGroup = v) } },
+                                label = stringResource(R.string.editor_field_series_group),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            EditorTextField(
+                                value = info.ageRating,
+                                onValueChange = { v -> onDraftChange { it.copy(ageRating = v) } },
+                                label = stringResource(R.string.editor_field_age_rating),
+                                modifier = Modifier.weight(1f),
+                            )
+                            EditorTextField(
+                                value = info.format,
+                                onValueChange = { v -> onDraftChange { it.copy(format = v) } },
+                                label = stringResource(R.string.editor_field_format),
+                                placeholder = stringResource(R.string.editor_placeholder_format),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        EditorTextField(
+                            value = info.characters,
+                            onValueChange = { v -> onDraftChange { it.copy(characters = v) } },
+                            label = stringResource(R.string.editor_field_characters),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            EditorTextField(
+                                value = info.teams,
+                                onValueChange = { v -> onDraftChange { it.copy(teams = v) } },
+                                label = stringResource(R.string.editor_field_teams),
+                                modifier = Modifier.weight(1f),
+                            )
+                            EditorTextField(
+                                value = info.locations,
+                                onValueChange = { v -> onDraftChange { it.copy(locations = v) } },
+                                label = stringResource(R.string.editor_field_locations),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Card 3: Other Info (collapsible)
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CollapsibleSectionHeader(
+                    title = stringResource(R.string.editor_section_other_info),
+                    filledCount = otherInfoFilledCount,
+                    expanded = otherInfoExpanded,
+                    onToggle = { otherInfoExpanded = !otherInfoExpanded },
+                )
+                AnimatedVisibility(visible = otherInfoExpanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        EditorTextField(
+                            value = info.scanInformation,
+                            onValueChange = { v -> onDraftChange { it.copy(scanInformation = v) } },
+                            label = stringResource(R.string.editor_field_scan_info),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        EditorTextField(
+                            value = info.web,
+                            onValueChange = { v -> onDraftChange { it.copy(web = v) } },
+                            label = stringResource(R.string.editor_field_web),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
