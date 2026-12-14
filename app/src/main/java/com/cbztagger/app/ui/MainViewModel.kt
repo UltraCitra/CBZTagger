@@ -915,7 +915,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (targets.isEmpty()) return
         val updatedSettings = _uiState.value.settings.copy(
             renameTemplate = template,
-            issuePadding = issuePadding.coerceIn(0, 6),
+            issuePadding = issuePadding.coerceIn(0, 5),
             smartCleanup = smartCleanup,
             useTitleForOneshotRename = useTitleForOneshot,
         )

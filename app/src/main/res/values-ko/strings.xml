@@ -41,7 +41,7 @@
     <string name="library_nav_batch_parse">파일명 파싱</string>
     <string name="library_nav_batch_rename">일괄 리네임</string>
     <string name="library_empty_title">오프라인 CBZ 태그 &amp; 압축 도구</string>
-    <string name="library_empty_desc">폴더 또는 CBZ 파일을 열어 ComicInfo.xml 태그를 편집하고 ZIP 압축 단계(0~9)를 조절하세요.</string>
+    <string name="library_empty_desc">폴더 또는 CBZ 파일을 열어 ComicInfo.xml 태그를 편집하고 ZIP 압축 단계를 조절하세요.</string>
     <string name="library_btn_open_folder">CBZ 폴더 열기</string>
     <string name="library_btn_pick_files">CBZ 파일 선택</string>
     <string name="library_btn_import_external">외부 폴더에서 CBZ 불러오기</string>
@@ -69,10 +69,14 @@
     <string name="batch_parse_confirm">파싱 및 저장</string>
 
     <string name="batch_rename_title">일괄 파일명 변경 (%1$d개)</string>
-    <string name="batch_rename_template_label">템플릿 ({series}, {issue}, {volume}, {year}, {title})</string>
-    <string name="batch_rename_padding_label">0-패딩 자릿수</string>
-    <string name="batch_rename_smart_cleanup">빈 괄호 정리</string>
-    <string name="batch_rename_oneshot_title">시리즈 없음(단권) 시 {title}을 파일명으로 사용</string>
+    <string name="batch_rename_template_label">템플릿</string>
+    <string name="batch_rename_oneshot_title">단권 시 제목 사용</string>
+    <string name="rename_advanced_options">고급 설정</string>
+    <string name="rename_advanced_expand">고급 설정 펼치기</string>
+    <string name="rename_advanced_collapse">고급 설정 접기</string>
+    <string name="rename_oneshot_info_cd">단권 설정 안내</string>
+    <string name="rename_oneshot_info_title">단권 시 제목 사용</string>
+    <string name="rename_oneshot_info_message">시리즈(Series)가 비어 있고 제목(Title)이 입력된 단권에서, 템플릿의 {series} 자리에 제목을 대신 채워 나머지 태그({penciller}, {writer}, {year} 등)도 그대로 적용합니다.\n\n템플릿에 {title}이 이미 포함되어 있으면 제목이 중복되지 않도록 {series}는 비워 둡니다.\n\n예시:\n[{penciller}] {series} ({year}) → [작가] 단권제목 (2024).cbz</string>
     <string name="batch_rename_preview_header">미리보기 (최대 5개)</string>
     <string name="batch_rename_preview_collapse">미리보기 접기</string>
     <string name="batch_rename_preview_expand">미리보기 펼치기</string>
@@ -188,7 +192,7 @@
     <string name="import_item_summary">→ %1$s · 이미지 %2$d장 · %3$s</string>
     <string name="import_badge_imported">이미 불러옴</string>
     <string name="import_badge_xml">기존 XML 있음</string>
-    <string name="import_sequential_rename_checkbox">이미지 파일명 순서대로 정리 (000, 001, 002…)</string>
+    <string name="import_sequential_rename_checkbox">이미지 파일명 순서대로 정리</string>
     <string name="import_delete_source_checkbox">불러오기 완료 후 원본 폴더 삭제</string>
     <string name="import_confirm_button">불러오기 (%1$d개)</string>
 
@@ -209,27 +213,26 @@
     <string name="zip_mode_keep">기존 유지</string>
     <string name="zip_mode_compress">압축</string>
     <string name="zip_keep_desc">기존 이미지의 압축 방식을 그대로 유지하고 ComicInfo.xml 태그만 빠르게 갱신합니다.</string>
-    <string name="zip_slider_desc">0은 무압축(Store)으로 로딩이 가장 빠르며, 1~9는 Deflate 압축으로 단계가 높을수록 압축률이 높아지는 대신 저장 시간이 길어집니다.\n(WebP·GIF 등 압축 비효율 확장자는 자동 무압축)</string>
+    <string name="zip_slider_desc">0은 무압축(Store)으로 로딩이 가장 빠르며, 1~9는 Deflate 압축으로 단계가 높을수록 압축률이 높아지는 대신 저장 시간이 길어집니다.\n(압축 비효율 확장자는 자동 무압축)</string>
 
     <!-- SettingsScreen -->
     <string name="settings_title">설정</string>
-    <string name="settings_zip_title">기본 ZIP 압축 단계 (태그 저장 시)</string>
-    <string name="settings_zip_desc">태그를 저장할 때 적용할 기본 ZIP 압축 옵션입니다. 설정은 앱을 종료해도 자동으로 유지됩니다.</string>
+    <string name="settings_zip_title">기본 ZIP 압축 단계</string>
+    <string name="settings_zip_desc">태그를 저장할 때 적용할 기본 ZIP 압축 옵션입니다.</string>
     <string name="settings_external_title">외부 파일 불러오기 경로</string>
-    <string name="settings_external_desc">&lt;설정된 경로&gt;/&lt;폴더명&gt;/&lt;이미지 파일들&gt; 구조의 폴더를 &lt;폴더명&gt;.cbz(무압축 보관)로 불러옵니다.</string>
+    <string name="settings_external_desc">&lt;설정된 경로&gt;/&lt;폴더명&gt;/&lt;이미지 파일들&gt; 구조의 폴더를 &lt;폴더명&gt;.cbz로 불러옵니다.</string>
     <string name="settings_external_unset">설정되지 않음</string>
-    <string name="settings_external_sequential_title">이미지 파일명 순서대로 일괄 정리 (000, 001, 002…)</string>
-    <string name="settings_external_sequential_desc">불러올 때 이미지 파일명을 이름 순서에 맞춰 000, 001, 002… 형식으로 일괄 변경합니다. 끄면 원본 파일명을 유지합니다.</string>
-    <string name="settings_external_delete_title">외부파일을 성공적으로 불러온 후 원본파일을 삭제합니다</string>
-    <string name="settings_external_delete_desc">불러오기에 성공한 원본 폴더만 삭제하며, 실패한 항목은 유지합니다.</string>
+    <string name="settings_external_sequential_title">이미지 파일명 순서대로 일괄 정리</string>
+    <string name="settings_external_sequential_desc">이름 순서대로 000, 001, 002… 형식으로 변경합니다.</string>
+    <string name="settings_external_delete_title">불러오기 후 원본 폴더 삭제</string>
+    <string name="settings_external_delete_desc">성공한 폴더만 삭제하며 실패한 항목은 유지합니다.</string>
     <string name="settings_pages_title">페이지 목록 및 미리보기 설정</string>
     <string name="settings_thumbnails_title">페이지 목록에서 이미지 보이기</string>
     <string name="settings_thumbnails_desc">메타데이터 편집 &gt; 페이지 탭 목록에 썸네일을 표시합니다.</string>
     <string name="settings_manga_dir_title">미리보기 이동 시 Manga 태그 방향 따르기</string>
-    <string name="settings_manga_dir_desc">켜면 Manga 태그가 Yes / YesAndRightToLeft일 때 우→좌(오른쪽에서 왼쪽)로 넘깁니다. 끄면 항상 좌→우로 이동합니다.</string>
-    <string name="settings_rename_title">파일명 변경 (Rename) 기본 설정</string>
+    <string name="settings_manga_dir_desc">켜면 Manga 태그가 Yes / YesAndRightToLeft일 때 우→좌로 넘깁니다. 끄면 항상 좌→우로 이동합니다.</string>
+    <string name="settings_rename_title">파일명 변경 기본 설정</string>
     <string name="settings_rename_template_label">기본 템플릿</string>
-    <string name="settings_rename_template_help">사용 가능: {series}, {issue}, {volume}, {year}, {title}, {publisher}, {penciller}, {writer}</string>
     <string name="settings_rename_padding_label">권수 0-패딩</string>
     <string name="settings_rename_cleanup">빈 괄호·공백 자동 정리</string>
     <string name="settings_theme_language_title">테마 및 언어</string>
@@ -246,7 +249,7 @@
     <string name="settings_oss_license_subtitle">MIT, Kotlin, Coroutines, AndroidX, Jetpack Compose 외</string>
     <string name="settings_app_license_section">앱 라이선스 (MIT)</string>
     <string name="settings_third_party_license_section">서드파티 라이브러리</string>
-    <string name="settings_about_desc">만화 CBZ 파일의 메타데이터(ComicInfo.xml)를 오프라인에서 간편하게 편집하고 관리하는 앱입니다.\n• 인터넷 연결 없이 기기 내에서만 안전하게 동작\n• 태그·페이지 속성·북마크 편집 및 미리보기 지원\n• 외부 이미지 폴더를 CBZ로 묶어 불러오기\n• ZIP 압축 단계 설정 및 일괄 태그·리네임·재압축 지원</string>
+    <string name="settings_about_desc">만화 CBZ 파일의 메타데이터(ComicInfo.xml)를 오프라인에서 편집하고 관리하는 앱입니다.</string>
 
     <!-- Core enum / summary labels -->
     <string name="page_type_front_cover">앞표지 (FrontCover)</string>

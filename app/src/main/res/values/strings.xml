@@ -41,7 +41,7 @@
     <string name="library_nav_batch_parse">Parse Names</string>
     <string name="library_nav_batch_rename">Batch Rename</string>
     <string name="library_empty_title">Offline CBZ Tag &amp; ZIP Tool</string>
-    <string name="library_empty_desc">Open a folder or CBZ files to edit ComicInfo.xml metadata and adjust ZIP compression (0–9).</string>
+    <string name="library_empty_desc">Open a folder or CBZ files to edit ComicInfo.xml metadata and adjust ZIP compression.</string>
     <string name="library_btn_open_folder">Open CBZ Folder</string>
     <string name="library_btn_pick_files">Select CBZ Files</string>
     <string name="library_btn_import_external">Import CBZ from External Folder</string>
@@ -69,10 +69,14 @@
     <string name="batch_parse_confirm">Parse &amp; Save</string>
 
     <string name="batch_rename_title">Batch Rename Files (%1$d)</string>
-    <string name="batch_rename_template_label">Template ({series}, {issue}, {volume}, {year}, {title})</string>
-    <string name="batch_rename_padding_label">Zero-padding</string>
-    <string name="batch_rename_smart_cleanup">Clean empty brackets</string>
-    <string name="batch_rename_oneshot_title">Use {title} when Series is empty (oneshot)</string>
+    <string name="batch_rename_template_label">Template</string>
+    <string name="batch_rename_oneshot_title">Use title for oneshots</string>
+    <string name="rename_advanced_options">Advanced options</string>
+    <string name="rename_advanced_expand">Expand advanced options</string>
+    <string name="rename_advanced_collapse">Collapse advanced options</string>
+    <string name="rename_oneshot_info_cd">Oneshot option info</string>
+    <string name="rename_oneshot_info_title">Use Title for Oneshots</string>
+    <string name="rename_oneshot_info_message">When Series is empty and Title is filled, Title is substituted into {series} so other tags ({penciller}, {writer}, {year}, etc.) still apply.\n\nIf the template already includes {title}, {series} is left blank to avoid duplicating the title.\n\nExample:\n[{penciller}] {series} ({year}) → [Author] Oneshot Title (2024).cbz</string>
     <string name="batch_rename_preview_header">Preview (up to 5)</string>
     <string name="batch_rename_preview_collapse">Collapse preview</string>
     <string name="batch_rename_preview_expand">Expand preview</string>
@@ -188,7 +192,7 @@
     <string name="import_item_summary">→ %1$s · %2$d images · %3$s</string>
     <string name="import_badge_imported">Already imported</string>
     <string name="import_badge_xml">Has ComicInfo.xml</string>
-    <string name="import_sequential_rename_checkbox">Renumber images sequentially (000, 001, 002…)</string>
+    <string name="import_sequential_rename_checkbox">Renumber images sequentially</string>
     <string name="import_delete_source_checkbox">Delete original folders after import</string>
     <string name="import_confirm_button">Import (%1$d)</string>
 
@@ -209,19 +213,19 @@
     <string name="zip_mode_keep">Keep Original</string>
     <string name="zip_mode_compress">Compress</string>
     <string name="zip_keep_desc">Keeps existing image compression and only updates ComicInfo.xml quickly.</string>
-    <string name="zip_slider_desc">0 (Store) loads fastest with no compression; 1–9 (Deflate) reduces file size at higher levels with slower saves.\n(WebP, GIF, and other incompressible formats are automatically stored uncompressed)</string>
+    <string name="zip_slider_desc">0 (Store) loads fastest with no compression; 1–9 (Deflate) reduces file size at higher levels with slower saves.\n(Incompressible formats are automatically stored uncompressed)</string>
 
     <!-- SettingsScreen -->
     <string name="settings_title">Settings</string>
-    <string name="settings_zip_title">Default ZIP Compression (On Tag Save)</string>
-    <string name="settings_zip_desc">Default ZIP compression applied when saving tags. Settings persist automatically across restarts.</string>
+    <string name="settings_zip_title">Default ZIP Compression</string>
+    <string name="settings_zip_desc">Default ZIP compression applied when saving tags.</string>
     <string name="settings_external_title">External Import Path</string>
-    <string name="settings_external_desc">Packs folders in &lt;path&gt;/&lt;folder&gt;/&lt;images&gt; structure into &lt;folder&gt;.cbz (uncompressed Store).</string>
+    <string name="settings_external_desc">Packs folders in &lt;path&gt;/&lt;folder&gt;/&lt;images&gt; structure into &lt;folder&gt;.cbz.</string>
     <string name="settings_external_unset">Not set</string>
-    <string name="settings_external_sequential_title">Renumber images sequentially (000, 001, 002…)</string>
-    <string name="settings_external_sequential_desc">Renames images in natural filename order to 000, 001, 002… when importing. When off, keeps original filenames.</string>
-    <string name="settings_external_delete_title">Delete original folders after successful import</string>
-    <string name="settings_external_delete_desc">Only deletes folders that imported successfully; failed items are kept.</string>
+    <string name="settings_external_sequential_title">Renumber images sequentially</string>
+    <string name="settings_external_sequential_desc">Renames images in natural order to 000, 001, 002… when importing.</string>
+    <string name="settings_external_delete_title">Delete original folders after import</string>
+    <string name="settings_external_delete_desc">Deletes successfully imported folders only; failed items are kept.</string>
     <string name="settings_pages_title">Page List &amp; Preview</string>
     <string name="settings_thumbnails_title">Show thumbnails in page list</string>
     <string name="settings_thumbnails_desc">Displays page thumbnails in Editor &gt; Pages tab.</string>
@@ -229,7 +233,6 @@
     <string name="settings_manga_dir_desc">When enabled, Yes / YesAndRightToLeft flips pages right-to-left. When disabled, always flips left-to-right.</string>
     <string name="settings_rename_title">Default File Rename Settings</string>
     <string name="settings_rename_template_label">Default template</string>
-    <string name="settings_rename_template_help">Available: {series}, {issue}, {volume}, {year}, {title}, {publisher}, {penciller}, {writer}</string>
     <string name="settings_rename_padding_label">Issue 0-padding</string>
     <string name="settings_rename_cleanup">Clean empty brackets &amp; spaces</string>
     <string name="settings_theme_language_title">Theme &amp; Language</string>
@@ -246,7 +249,7 @@
     <string name="settings_oss_license_subtitle">MIT, Kotlin, Coroutines, AndroidX, Jetpack Compose, and more</string>
     <string name="settings_app_license_section">App License (MIT)</string>
     <string name="settings_third_party_license_section">Third-Party Libraries</string>
-    <string name="settings_about_desc">An offline Android app to edit and manage comic CBZ metadata (ComicInfo.xml).\n• Works completely offline with no internet permission\n• Edit tags, page attributes, bookmarks, and preview pages\n• Import external image folders into CBZ archives\n• Configurable ZIP compression levels and batch tag/rename/recompress tools</string>
+    <string name="settings_about_desc">An offline Android app to edit and manage comic CBZ metadata (ComicInfo.xml).</string>
 
     <!-- Core enum / summary labels -->
     <string name="page_type_front_cover">Front Cover</string>

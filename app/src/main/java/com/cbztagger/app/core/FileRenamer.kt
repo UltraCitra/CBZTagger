@@ -8,6 +8,17 @@ package com.cbztagger.app.core
 object FileRenamer {
     const val DEFAULT_TEMPLATE = "{series} #{issue} ({year})"
 
+    val AVAILABLE_TAGS = listOf(
+        "{series}",
+        "{issue}",
+        "{volume}",
+        "{year}",
+        "{title}",
+        "{publisher}",
+        "{penciller}",
+        "{writer}",
+    )
+
     val PRESET_TEMPLATES = listOf(
         "{series} #{issue} ({year})" to "기본: Series #001 (2024).cbz",
         "{series} {issue}권 ({year})" to "한국어 권: 시리즈 001권 (2024).cbz",

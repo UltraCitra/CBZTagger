@@ -5,7 +5,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,9 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -63,12 +60,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cbztagger.app.R
-import com.cbztagger.app.core.FileRenamer
 import com.cbztagger.app.data.AppLanguage
 import com.cbztagger.app.data.AppSettings
 import com.cbztagger.app.data.AppTheme
+import com.cbztagger.app.ui.components.RenameOptionsSection
 import com.cbztagger.app.ui.components.ZipCompressionControl
-import com.cbztagger.app.ui.components.localizedRenamePresetLabel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -181,24 +177,11 @@ fun SettingsScreen(
                     }
                     HorizontalDivider()
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onUpdateSettings(
-                                    settings.copy(
-                                        sequentialRenameOnExternalImport = !settings.sequentialRenameOnExternalImport,
-                                    ),
-                                )
-                            },
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(
-                            checked = settings.sequentialRenameOnExternalImport,
-                            onCheckedChange = { checked ->
-                                onUpdateSettings(settings.copy(sequentialRenameOnExternalImport = checked))
-                            },
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
                                 text = stringResource(R.string.settings_external_sequential_title),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -210,26 +193,19 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onUpdateSettings(
-                                    settings.copy(
-                                        deleteExternalSourceAfterImport = !settings.deleteExternalSourceAfterImport,
-                                    ),
-                                )
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = settings.deleteExternalSourceAfterImport,
+                        Switch(
+                            checked = settings.sequentialRenameOnExternalImport,
                             onCheckedChange = { checked ->
-                                onUpdateSettings(settings.copy(deleteExternalSourceAfterImport = checked))
+                                onUpdateSettings(settings.copy(sequentialRenameOnExternalImport = checked))
                             },
                         )
-                        Column(modifier = Modifier.weight(1f)) {
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
                                 text = stringResource(R.string.settings_external_delete_title),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -241,6 +217,12 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        Switch(
+                            checked = settings.deleteExternalSourceAfterImport,
+                            onCheckedChange = { checked ->
+                                onUpdateSettings(settings.copy(deleteExternalSourceAfterImport = checked))
+                            },
+                        )
                     }
                 }
             }
@@ -317,78 +299,21 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
-                    OutlinedTextField(
-                        value = settings.renameTemplate,
-                        onValueChange = { onUpdateSettings(settings.copy(renameTemplate = it)) },
-                        label = { Text(stringResource(R.string.settings_rename_template_label)) },
-                        supportingText = { Text(stringResource(R.string.settings_rename_template_help)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+                    RenameOptionsSection(
+                        template = settings.renameTemplate,
+                        onTemplateChange = { onUpdateSettings(settings.copy(renameTemplate = it)) },
+                        templateLabel = stringResource(R.string.settings_rename_template_label),
+                        issuePadding = settings.issuePadding,
+                        onIssuePaddingChange = { onUpdateSettings(settings.copy(issuePadding = it)) },
+                        smartCleanup = settings.smartCleanup,
+                        onSmartCleanupChange = { onUpdateSettings(settings.copy(smartCleanup = it)) },
+                        useTitleForOneshot = settings.useTitleForOneshotRename,
+                        onUseTitleForOneshotChange = {
+                            onUpdateSettings(settings.copy(useTitleForOneshotRename = it))
+                        },
+                        useLocalizedPresetLabels = true,
+                        useSwitches = true,
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        FileRenamer.PRESET_TEMPLATES.forEach { (tpl, desc) ->
-                            AssistChip(
-                                onClick = { onUpdateSettings(settings.copy(renameTemplate = tpl)) },
-                                label = {
-                                    Text(
-                                        text = localizedRenamePresetLabel(tpl, desc),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = settings.issuePadding.toString(),
-                            onValueChange = { raw ->
-                                val parsed = raw.filter(Char::isDigit).take(1).toIntOrNull() ?: 0
-                                onUpdateSettings(settings.copy(issuePadding = parsed.coerceIn(0, 6)))
-                            },
-                            label = { Text(stringResource(R.string.settings_rename_padding_label)) },
-                            singleLine = true,
-                            modifier = Modifier.width(120.dp),
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = settings.smartCleanup,
-                                onCheckedChange = { onUpdateSettings(settings.copy(smartCleanup = it)) },
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_rename_cleanup),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onUpdateSettings(
-                                    settings.copy(useTitleForOneshotRename = !settings.useTitleForOneshotRename),
-                                )
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = settings.useTitleForOneshotRename,
-                            onCheckedChange = { onUpdateSettings(settings.copy(useTitleForOneshotRename = it)) },
-                        )
-                        Text(
-                            text = stringResource(R.string.batch_rename_oneshot_title),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
                 }
             }
 

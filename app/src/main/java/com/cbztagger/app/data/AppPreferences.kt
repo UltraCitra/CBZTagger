@@ -22,7 +22,7 @@ data class AppSettings(
     val lastCompressionSliderLevel: Int = 6,
     val lastBatchCompressLevel: Int = 6,
     val renameTemplate: String = FileRenamer.DEFAULT_TEMPLATE,
-    val issuePadding: Int = 3,
+    val issuePadding: Int = 0,
     val smartCleanup: Boolean = true,
     val useTitleForOneshotRename: Boolean = true,
     val lastFolderUri: String? = null,
@@ -49,7 +49,7 @@ class AppPreferences(context: Context) {
             lastBatchCompressLevel = prefs.getInt(KEY_LAST_BATCH_COMPRESS_LEVEL, defaultSlider).coerceIn(0, 9),
             renameTemplate = prefs.getString(KEY_RENAME_TEMPLATE, FileRenamer.DEFAULT_TEMPLATE)
                 ?: FileRenamer.DEFAULT_TEMPLATE,
-            issuePadding = prefs.getInt(KEY_ISSUE_PADDING, 3).coerceIn(0, 6),
+            issuePadding = prefs.getInt(KEY_ISSUE_PADDING, 0).coerceIn(0, 5),
             smartCleanup = prefs.getBoolean(KEY_SMART_CLEANUP, true),
             useTitleForOneshotRename = prefs.getBoolean(KEY_USE_TITLE_FOR_ONESHOT, true),
             lastFolderUri = prefs.getString(KEY_LAST_FOLDER_URI, null),
@@ -77,7 +77,7 @@ class AppPreferences(context: Context) {
             .putInt(KEY_LAST_SLIDER_LEVEL, clampedSlider)
             .putInt(KEY_LAST_BATCH_COMPRESS_LEVEL, settings.lastBatchCompressLevel.coerceIn(0, 9))
             .putString(KEY_RENAME_TEMPLATE, settings.renameTemplate)
-            .putInt(KEY_ISSUE_PADDING, settings.issuePadding.coerceIn(0, 6))
+            .putInt(KEY_ISSUE_PADDING, settings.issuePadding.coerceIn(0, 5))
             .putBoolean(KEY_SMART_CLEANUP, settings.smartCleanup)
             .putBoolean(KEY_USE_TITLE_FOR_ONESHOT, settings.useTitleForOneshotRename)
             .putString(KEY_LAST_FOLDER_URI, settings.lastFolderUri)

@@ -100,6 +100,7 @@ import com.cbztagger.app.ui.components.AuthorCreditInput
 import com.cbztagger.app.ui.components.FastScrollIndicator
 import com.cbztagger.app.ui.components.LazyListFastScrollbar
 import com.cbztagger.app.ui.components.MangaSelectorRow
+import com.cbztagger.app.ui.components.RenameOptionsSection
 import com.cbztagger.app.ui.components.ZipCompressionControl
 import com.cbztagger.app.ui.components.ZipCompressionSlider
 import com.cbztagger.app.ui.components.localizeCompressionSummary
@@ -754,11 +755,10 @@ private fun BatchRenameDialog(
     onConfirm: (String, Int, Boolean, Boolean) -> Unit,
 ) {
     var template by remember { mutableStateOf(initialTemplate) }
-    var paddingText by remember { mutableStateOf(initialPadding.toString()) }
+    var paddingVal by remember { mutableIntStateOf(initialPadding.coerceIn(0, 5)) }
     var smartCleanup by remember { mutableStateOf(initialSmartCleanup) }
     var useTitleForOneshot by remember { mutableStateOf(initialUseTitleForOneshot) }
     var previewExpanded by remember { mutableStateOf(false) }
-    val paddingVal = paddingText.toIntOrNull()?.coerceIn(0, 6) ?: 3
     val skippedNoTagsText = stringResource(R.string.batch_rename_skipped_no_tags)
 
     AlertDialog(
@@ -771,57 +771,18 @@ private fun BatchRenameDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
-                    value = template,
-                    onValueChange = { template = it },
-                    label = { Text(stringResource(R.string.batch_rename_template_label)) },
-                    supportingText = { Text(stringResource(R.string.settings_rename_template_help)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                RenameOptionsSection(
+                    template = template,
+                    onTemplateChange = { template = it },
+                    templateLabel = stringResource(R.string.batch_rename_template_label),
+                    issuePadding = paddingVal,
+                    onIssuePaddingChange = { paddingVal = it },
+                    smartCleanup = smartCleanup,
+                    onSmartCleanupChange = { smartCleanup = it },
+                    useTitleForOneshot = useTitleForOneshot,
+                    onUseTitleForOneshotChange = { useTitleForOneshot = it },
+                    useLocalizedPresetLabels = false,
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    FileRenamer.PRESET_TEMPLATES.forEach { (preset, _) ->
-                        AssistChip(
-                            onClick = { template = preset },
-                            label = { Text(preset, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedTextField(
-                        value = paddingText,
-                        onValueChange = { paddingText = it.filter(Char::isDigit).take(1) },
-                        label = { Text(stringResource(R.string.batch_rename_padding_label)) },
-                        singleLine = true,
-                        modifier = Modifier.width(120.dp),
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = smartCleanup, onCheckedChange = { smartCleanup = it })
-                        Text(stringResource(R.string.batch_rename_smart_cleanup), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(
-                        checked = useTitleForOneshot,
-                        onCheckedChange = { useTitleForOneshot = it },
-                    )
-                    Text(
-                        text = stringResource(R.string.batch_rename_oneshot_title),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
                 HorizontalDivider()
                 Row(
                     modifier = Modifier
