@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CBZTagger</string>
 
@@ -159,7 +159,6 @@
     <string name="pages_renumber_dialog_more">… and %1$d more</string>
     <string name="pages_btn_apply_type">Apply attribute to %1$d selected</string>
     <string name="pages_attr_dialog_title">Page #%1$d Attribute</string>
-    <string name="pages_type_clear">Normal (Clear)</string>
     <string name="pages_type_none">Normal (None)</string>
     <string name="pages_type_normal">Normal</string>
     <string name="pages_double_set_batch">Set DoublePage</string>

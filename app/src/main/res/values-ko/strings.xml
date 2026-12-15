@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CBZTagger</string>
 
@@ -159,7 +159,6 @@
     <string name="pages_renumber_dialog_more">… 외 %1$d장</string>
     <string name="pages_btn_apply_type">선택한 %1$d페이지에 속성 일괄 적용</string>
     <string name="pages_attr_dialog_title">페이지 #%1$d 속성</string>
-    <string name="pages_type_clear">일반 (속성 초기화)</string>
     <string name="pages_type_none">일반 (지정 안 함)</string>
     <string name="pages_type_normal">일반</string>
     <string name="pages_double_set_batch">양면(DoublePage) 일괄 설정</string>

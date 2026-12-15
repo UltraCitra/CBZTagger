@@ -1,4 +1,4 @@
-package com.cbztagger.app.ui.screens
+﻿package com.cbztagger.app.ui.screens
 
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -29,7 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -43,12 +42,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -74,6 +71,7 @@ import com.cbztagger.app.data.AppLanguage
 import com.cbztagger.app.data.AppSettings
 import com.cbztagger.app.data.AppTheme
 import com.cbztagger.app.ui.CacheStorageStats
+import com.cbztagger.app.ui.MainViewModel
 import com.cbztagger.app.ui.components.AppAlertDialog
 import com.cbztagger.app.ui.components.EInkDismissButton
 import com.cbztagger.app.ui.components.EInkOptionPickerDialog
@@ -81,8 +79,8 @@ import com.cbztagger.app.ui.components.EInkPagerBar
 import com.cbztagger.app.ui.components.RenameOptionsSection
 import com.cbztagger.app.ui.components.ZipCompressionControl
 import com.cbztagger.app.ui.components.eInkCardBorder
+import com.cbztagger.app.ui.components.eInkSurfaceColor
 import com.cbztagger.app.ui.theme.LocalEInkMode
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -480,13 +478,9 @@ fun SettingsScreen(
                     )
                 }
                 Surface(
-                    color = if (isEInk) {
-                        MaterialTheme.colorScheme.surface
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
+                    color = eInkSurfaceColor(isEInk),
                     shape = RoundedCornerShape(12.dp),
-                    border = if (isEInk) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+                    border = eInkCardBorder(isEInk),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -495,11 +489,11 @@ fun SettingsScreen(
                     ) {
                         SettingsCacheStatRow(
                             label = stringResource(R.string.settings_cache_library, cacheStats.libraryEntryCount),
-                            value = formatCacheSize(cacheStats.libraryBytes),
+                            value = MainViewModel.formatBytes(cacheStats.libraryBytes),
                         )
                         SettingsCacheStatRow(
                             label = stringResource(R.string.settings_cache_covers, cacheStats.coverCount),
-                            value = formatCacheSize(cacheStats.coverBytes),
+                            value = MainViewModel.formatBytes(cacheStats.coverBytes),
                         )
                         HorizontalDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(
@@ -508,7 +502,7 @@ fun SettingsScreen(
                         )
                         SettingsCacheStatRow(
                             label = stringResource(R.string.settings_cache_total),
-                            value = formatCacheSize(cacheStats.totalBytes),
+                            value = MainViewModel.formatBytes(cacheStats.totalBytes),
                             emphasize = true,
                         )
                     }
@@ -1030,19 +1024,6 @@ private fun SettingsCacheStatRow(
             fontWeight = if (emphasize) FontWeight.Bold else FontWeight.Medium,
             color = if (emphasize) colors.primary else colors.onSurface,
         )
-    }
-}
-
-private fun formatCacheSize(bytes: Long): String {
-    if (bytes <= 0L) return "0 B"
-    val kb = 1024.0
-    val mb = kb * 1024.0
-    val gb = mb * 1024.0
-    return when {
-        bytes >= gb -> String.format(Locale.US, "%.2f GB", bytes / gb)
-        bytes >= mb -> String.format(Locale.US, "%.1f MB", bytes / mb)
-        bytes >= kb -> String.format(Locale.US, "%.0f KB", bytes / kb)
-        else -> "$bytes B"
     }
 }
 

@@ -36,6 +36,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +50,12 @@ import com.cbztagger.app.ui.theme.LocalEInkMode
 @Composable
 fun eInkCardBorder(isEInk: Boolean, selected: Boolean = false): BorderStroke? =
     if (isEInk) BorderStroke(if (selected) 2.5.dp else 1.dp, MaterialTheme.colorScheme.outline) else null
+
+@Composable
+fun eInkSurfaceColor(
+    isEInk: Boolean,
+    normalColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+): Color = if (isEInk) MaterialTheme.colorScheme.surface else normalColor
 
 @Composable
 fun eInkPrimaryButtonColors(isEInk: Boolean): ButtonColors = if (isEInk) {
