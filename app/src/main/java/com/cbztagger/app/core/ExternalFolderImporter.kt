@@ -7,6 +7,7 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.util.Locale
 import java.util.zip.CRC32
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -247,9 +248,27 @@ object ExternalFolderImporter {
 
         try {
             ZipOutputStream(BufferedOutputStream(FileOutputStream(outputFile), 64 * 1024)).use { zout ->
+                zout.setLevel(Deflater.BEST_COMPRESSION)
                 for (planned in allFileEntries) {
                     processed++
                     onProgress(processed, totalSteps)
+
+                    if (CbzArchive.isComicInfoOrBackupEntry(planned.targetEntryName)) {
+                        val zipEntry = ZipEntry(planned.targetEntryName).apply {
+                            time = System.currentTimeMillis()
+                            method = ZipEntry.DEFLATED
+                        }
+                        zout.putNextEntry(zipEntry)
+                        openStream(planned.source).use { input ->
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                zout.write(buffer, 0, read)
+                            }
+                        }
+                        zout.closeEntry()
+                        continue
+                    }
 
                     val crc = CRC32()
                     var entrySize = 0L
@@ -286,13 +305,9 @@ object ExternalFolderImporter {
                 if (hasXml) {
                     processed++
                     onProgress(processed, totalSteps)
-                    val xmlCrc = CRC32().apply { update(comicInfoXmlBytes) }.value
                     val xmlEntry = ZipEntry(ComicInfoXml.FILENAME).apply {
                         time = System.currentTimeMillis()
-                        method = ZipEntry.STORED
-                        size = comicInfoXmlBytes.size.toLong()
-                        compressedSize = comicInfoXmlBytes.size.toLong()
-                        crc = xmlCrc
+                        method = ZipEntry.DEFLATED
                     }
                     zout.putNextEntry(xmlEntry)
                     zout.write(comicInfoXmlBytes)

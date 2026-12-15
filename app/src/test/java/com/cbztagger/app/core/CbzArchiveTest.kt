@@ -10,6 +10,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.CRC32
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -60,12 +61,16 @@ class CbzArchiveTest {
             assertArrayEquals(compressiblePage, zf.getInputStream(zf.getEntry("001.jpg")).readBytes())
         }
 
-        // 3. Level 0 (Store): entire archive stored uncompressed
+        // 3. Level 0 (Store): image entries stored uncompressed, ComicInfo.xml stays DEFLATED at level 9
         val res0 = CbzArchive.writeComicInfo(cbz, info.copy(number = "3"), compressionLevel = 0)
         ZipFile(cbz).use { zf ->
             assertEquals(ZipEntry.STORED, zf.getEntry("001.jpg").method)
             assertEquals(ZipEntry.STORED, zf.getEntry("002.jpg").method)
-            assertEquals(ZipEntry.STORED, zf.getEntry(ComicInfoXml.FILENAME).method)
+            val xmlEntry = zf.getEntry(ComicInfoXml.FILENAME)
+            assertEquals(ZipEntry.DEFLATED, xmlEntry.method)
+            val xmlBytes = zf.getInputStream(xmlEntry).readBytes()
+            val expectedLevel9Size = RawZipRewriter.deflateRaw(xmlBytes, Deflater.BEST_COMPRESSION).size.toLong()
+            assertEquals(expectedLevel9Size, xmlEntry.compressedSize)
             assertArrayEquals(compressiblePage, zf.getInputStream(zf.getEntry("001.jpg")).readBytes())
         }
 
@@ -216,12 +221,12 @@ class CbzArchiveTest {
             }
         }
 
-        // 2. Level 0 stores everything including ComicInfo.xml, then recompressOnly(6) compresses only efficient entries + ComicInfo.xml
+        // 2. Level 0 stores images while keeping ComicInfo.xml DEFLATED (level 9), then recompressOnly(6) compresses only efficient entries + ComicInfo.xml
         CbzArchive.recompressOnly(file, compressionLevel = 0)
         ZipFile(file).use { zf ->
             assertEquals(ZipEntry.STORED, zf.getEntry("001.jpg").method)
             assertEquals(ZipEntry.STORED, zf.getEntry("004.webp").method)
-            assertEquals(ZipEntry.STORED, zf.getEntry(ComicInfoXml.FILENAME).method)
+            assertEquals(ZipEntry.DEFLATED, zf.getEntry(ComicInfoXml.FILENAME).method)
         }
 
         CbzArchive.recompressOnly(file, compressionLevel = 6)
@@ -284,5 +289,94 @@ class CbzArchiveTest {
 
         assertEquals(coverBytes.toList(), readCover?.toList())
         assertEquals(null, readMissing)
+    }
+
+    @Test
+    fun keepOriginalRawCopiesDeflatedEntriesWithoutRecompressingAndCompressesXmlAtLevel9() {
+        val file = tempFolder.newFile("keep_original_raw.cbz")
+        val deflatedPayload = buildString {
+            repeat(800) { idx ->
+                append("PAGE_LINE_")
+                append(idx % 37)
+                append("_COMPRESSIBLE_PATTERN_")
+            }
+        }.toByteArray(Charsets.UTF_8)
+        val storedPayload = ByteArray(4_096) { ((it * 31) and 0xFF).toByte() }
+        val bakXmlPayload = ("<ComicInfo><Series>Backup</Series><Summary>" + "bak_text_".repeat(80) + "</Summary></ComicInfo>")
+            .toByteArray(Charsets.UTF_8)
+
+        ZipOutputStream(FileOutputStream(file)).use { zos ->
+            zos.setLevel(Deflater.BEST_SPEED)
+            zos.putNextEntry(ZipEntry("001.jpg").apply { method = ZipEntry.DEFLATED })
+            zos.write(deflatedPayload)
+            zos.closeEntry()
+
+            val storedEntry = ZipEntry("002.jpg").apply {
+                method = ZipEntry.STORED
+                size = storedPayload.size.toLong()
+                compressedSize = storedPayload.size.toLong()
+                crc = CRC32().apply { update(storedPayload) }.value
+            }
+            zos.putNextEntry(storedEntry)
+            zos.write(storedPayload)
+            zos.closeEntry()
+
+            val bakEntry = ZipEntry("${ComicInfoXml.FILENAME}.bak").apply {
+                method = ZipEntry.STORED
+                size = bakXmlPayload.size.toLong()
+                compressedSize = bakXmlPayload.size.toLong()
+                crc = CRC32().apply { update(bakXmlPayload) }.value
+            }
+            zos.putNextEntry(bakEntry)
+            zos.write(bakXmlPayload)
+            zos.closeEntry()
+        }
+
+        val originalDeflatedCompressedSize = ZipFile(file).use { it.getEntry("001.jpg").compressedSize }
+        val level9DeflatedSize = RawZipRewriter.deflateRaw(deflatedPayload, Deflater.BEST_COMPRESSION).size.toLong()
+        assertTrue(
+            "Level 1 ($originalDeflatedCompressedSize) should differ from level 9 ($level9DeflatedSize)",
+            originalDeflatedCompressedSize != level9DeflatedSize,
+        )
+
+        val info = ComicInfo(
+            series = "Raw Copy Series",
+            number = "1",
+            summary = "Repeated summary text ".repeat(40),
+        )
+        CbzArchive.writeComicInfo(file, info, compressionLevel = -1)
+
+        val expectedBakLevel9 = RawZipRewriter.deflateRaw(bakXmlPayload, Deflater.BEST_COMPRESSION).size.toLong()
+        ZipFile(file).use { zf ->
+            val e1 = zf.getEntry("001.jpg")
+            assertEquals(ZipEntry.DEFLATED, e1.method)
+            assertEquals(originalDeflatedCompressedSize, e1.compressedSize)
+            assertArrayEquals(deflatedPayload, zf.getInputStream(e1).readBytes())
+
+            val e2 = zf.getEntry("002.jpg")
+            assertEquals(ZipEntry.STORED, e2.method)
+            assertArrayEquals(storedPayload, zf.getInputStream(e2).readBytes())
+
+            val bakEntry = zf.getEntry("${ComicInfoXml.FILENAME}.bak")
+            assertEquals(ZipEntry.DEFLATED, bakEntry.method)
+            assertEquals(expectedBakLevel9, bakEntry.compressedSize)
+            assertArrayEquals(bakXmlPayload, zf.getInputStream(bakEntry).readBytes())
+
+            val xmlEntry = zf.getEntry(ComicInfoXml.FILENAME)
+            assertEquals(ZipEntry.DEFLATED, xmlEntry.method)
+            val xmlBytes = zf.getInputStream(xmlEntry).readBytes()
+            val expectedXmlLevel9 = RawZipRewriter.deflateRaw(xmlBytes, Deflater.BEST_COMPRESSION).size.toLong()
+            assertEquals(expectedXmlLevel9, xmlEntry.compressedSize)
+        }
+
+        // Level 0 (Store) must also keep ComicInfo.xml.bak compressed at level 9
+        CbzArchive.recompressOnly(file, compressionLevel = 0)
+        ZipFile(file).use { zf ->
+            assertEquals(ZipEntry.STORED, zf.getEntry("001.jpg").method)
+            val bakEntry = zf.getEntry("${ComicInfoXml.FILENAME}.bak")
+            assertEquals(ZipEntry.DEFLATED, bakEntry.method)
+            assertEquals(expectedBakLevel9, bakEntry.compressedSize)
+            assertArrayEquals(bakXmlPayload, zf.getInputStream(bakEntry).readBytes())
+        }
     }
 }

@@ -59,12 +59,21 @@ object CbzArchive {
      * even if ZIP compression (level 1..9) is requested.
      */
     fun shouldStoreUncompressed(entryName: String): Boolean {
+        if (isComicInfoOrBackupEntry(entryName)) return false
         val fileName = entryName.substringAfterLast('/')
-        if (fileName.equals(ComicInfoXml.FILENAME, ignoreCase = true)) return false
         val dotIdx = fileName.lastIndexOf('.')
         if (dotIdx <= 0 || dotIdx == fileName.lastIndex) return false
         val ext = fileName.substring(dotIdx + 1).lowercase(Locale.US)
         return ext in INCOMPRESSIBLE_EXTENSIONS
+    }
+
+    internal fun isComicInfoOrBackupEntry(entryName: String): Boolean {
+        val fileName = entryName.substringAfterLast('/')
+        return fileName.equals(ComicInfoXml.FILENAME, ignoreCase = true) ||
+            fileName.equals("${ComicInfoXml.FILENAME}.bak", ignoreCase = true) ||
+            fileName.equals("ComicInfo.bak", ignoreCase = true) ||
+            (fileName.startsWith("comicinfo_", ignoreCase = true) &&
+                fileName.endsWith(".xml.bak", ignoreCase = true))
     }
 
     internal fun resolveTargetMethod(
@@ -72,6 +81,8 @@ object CbzArchive {
         compressionLevel: Int,
         originalMethod: Int,
     ): Int = when {
+        // ComicInfo.xml and its .bak backups are always stored with Deflate level 9
+        isComicInfoOrBackupEntry(entryName) -> ZipEntry.DEFLATED
         compressionLevel == 0 -> ZipEntry.STORED
         compressionLevel in 1..9 -> {
             if (shouldStoreUncompressed(entryName)) ZipEntry.STORED else ZipEntry.DEFLATED
@@ -285,6 +296,25 @@ object CbzArchive {
         val skipLower = (replaceEntries.keys + removeEntryNames).map { it.lowercase() }.toSet()
 
         try {
+            // Fast raw-copy path for "Keep Original" (-1): copies existing image payloads verbatim
+            // without decompressing/recompressing, while compressing replacement ComicInfo.xml at level 9.
+            if (compressionLevel < 0 && entryRenames.isEmpty()) {
+                val rawOk = RawZipRewriter.rewriteKeepOriginal(
+                    sourceFile = sourceFile,
+                    targetTempFile = tempFile,
+                    skipNames = skipLower,
+                    replaceEntries = replaceEntries,
+                    entryRenames = entryRenames,
+                    forceBestCompression = ::isComicInfoOrBackupEntry,
+                    onProgress = onProgress,
+                )
+                if (rawOk) {
+                    replaceAtomically(tempFile, sourceFile)
+                    return
+                }
+                tempFile.delete()
+            }
+
             ZipFile(sourceFile).use { zin ->
                 val rawEntries = zin.entries().toList()
                 val orderedEntries = if (entryRenames.isEmpty()) {
@@ -313,11 +343,12 @@ object CbzArchive {
                 var processed = 0
 
                 ZipOutputStream(BufferedOutputStream(FileOutputStream(tempFile), 64 * 1024)).use { zout ->
-                    if (compressionLevel in 1..9) {
-                        zout.setLevel(compressionLevel)
+                    val baseDeflateLevel = if (compressionLevel in 1..9) {
+                        compressionLevel
                     } else {
-                        zout.setLevel(Deflater.DEFAULT_COMPRESSION)
+                        Deflater.DEFAULT_COMPRESSION
                     }
+                    zout.setLevel(baseDeflateLevel)
 
                     val buffer = ByteArray(64 * 1024)
                     for (entry in orderedEntries) {
@@ -364,6 +395,8 @@ object CbzArchive {
                             zout.write(data)
                             zout.closeEntry()
                         } else {
+                            val isXml = isComicInfoOrBackupEntry(targetEntryName)
+                            if (isXml) zout.setLevel(Deflater.BEST_COMPRESSION)
                             val outEntry = ZipEntry(targetEntryName).apply {
                                 time = entry.time
                                 comment = entry.comment
@@ -378,18 +411,21 @@ object CbzArchive {
                                 }
                             }
                             zout.closeEntry()
+                            if (isXml) zout.setLevel(baseDeflateLevel)
                         }
                     }
 
-                    // Write replacement/new entries (e.g. ComicInfo.xml)
+                    // Write replacement/new entries (e.g. ComicInfo.xml is always Deflate level 9)
                     for ((name, bytes) in replaceEntries) {
                         processed++
                         onProgress(processed, totalSteps)
+                        val isXml = isComicInfoOrBackupEntry(name)
                         val entryMethod = resolveTargetMethod(
                             entryName = name,
                             compressionLevel = compressionLevel,
                             originalMethod = ZipEntry.DEFLATED,
                         )
+                        if (isXml) zout.setLevel(Deflater.BEST_COMPRESSION)
                         val outEntry = ZipEntry(name).apply {
                             time = System.currentTimeMillis()
                             method = entryMethod
@@ -402,6 +438,7 @@ object CbzArchive {
                         zout.putNextEntry(outEntry)
                         zout.write(bytes)
                         zout.closeEntry()
+                        if (isXml) zout.setLevel(baseDeflateLevel)
                     }
                 }
             }

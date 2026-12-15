@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
@@ -227,6 +228,15 @@ class ExternalFolderImporterTest {
                     listOf("1장/001.jpg", "1장/ComicInfo.xml.bak", "ComicInfo.xml.bak", "ComicInfo.xml"),
                     names,
                 )
+                assertEquals(ZipEntry.STORED, zf.getEntry("1장/001.jpg").method)
+
+                for (xmlName in listOf("1장/ComicInfo.xml.bak", "ComicInfo.xml.bak", "ComicInfo.xml")) {
+                    val entry = zf.getEntry(xmlName)
+                    assertEquals(ZipEntry.DEFLATED, entry.method)
+                    val rawBytes = zf.getInputStream(entry).readBytes()
+                    val expectedLevel9 = RawZipRewriter.deflateRaw(rawBytes, Deflater.BEST_COMPRESSION).size.toLong()
+                    assertEquals(expectedLevel9, entry.compressedSize)
+                }
             }
 
             val summary = CbzArchive.inspect(cbzFile)
