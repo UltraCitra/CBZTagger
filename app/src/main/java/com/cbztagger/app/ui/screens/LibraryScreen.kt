@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -113,6 +114,7 @@ import kotlin.math.roundToInt
 @Composable
 fun LibraryScreen(
     state: MainUiState,
+    listState: LazyListState = rememberLazyListState(),
     getCachedThumbnail: (Uri, String?) -> Bitmap?,
     onLoadThumbnail: suspend (Uri, String) -> Bitmap?,
     onPickFolder: () -> Unit,
@@ -242,7 +244,6 @@ fun LibraryScreen(
                 onImportExternal = onImportExternal,
             )
         } else {
-            val listState = rememberLazyListState()
             var fastScrollIndicator by remember { mutableStateOf<FastScrollIndicator?>(null) }
             var listContainerHeightPx by remember { mutableIntStateOf(0) }
             val canScrollList by remember(listState, state.items.size) {

@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -172,6 +173,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val libraryListState = rememberLazyListState()
     var showExitConfirm by remember { mutableStateOf(false) }
     var showUnsavedExitConfirm by remember { mutableStateOf(false) }
 
@@ -312,6 +314,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
             when (targetScreen) {
                 ActiveScreen.LIBRARY -> LibraryScreen(
                     state = state,
+                    listState = libraryListState,
                     getCachedThumbnail = { uri, entry -> viewModel.getCachedCoverThumbnail(uri, entry) },
                     onLoadThumbnail = { uri, entry -> viewModel.loadCoverThumbnail(uri, entry) },
                     onPickFolder = { folderPicker.launch(null) },
