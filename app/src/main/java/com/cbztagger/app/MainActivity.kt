@@ -312,6 +312,8 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
             when (targetScreen) {
                 ActiveScreen.LIBRARY -> LibraryScreen(
                     state = state,
+                    getCachedThumbnail = { uri, entry -> viewModel.getCachedCoverThumbnail(uri, entry) },
+                    onLoadThumbnail = { uri, entry -> viewModel.loadCoverThumbnail(uri, entry) },
                     onPickFolder = { folderPicker.launch(null) },
                     onPickFiles = {
                         filesPicker.launch(
@@ -349,7 +351,8 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                         EditorScreen(
                             editor = ed,
                             settings = state.settings,
-                            coverThumbnail = state.thumbnails[ed.item.uri],
+                            initialCoverThumbnail = viewModel.getCachedCoverThumbnail(ed.item.uri, ed.item.coverEntryName),
+                            onLoadCoverThumbnail = { uri, entry -> viewModel.loadCoverThumbnail(uri, entry) },
                             onBack = handleEditorBack,
                             onDraftChange = { viewModel.updateEditorDraft(it) },
                             onCompressionLevelChange = { viewModel.setEditorCompressionLevel(it) },

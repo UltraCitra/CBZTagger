@@ -70,6 +70,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -112,6 +113,8 @@ import kotlin.math.roundToInt
 @Composable
 fun LibraryScreen(
     state: MainUiState,
+    getCachedThumbnail: (Uri, String?) -> Bitmap?,
+    onLoadThumbnail: suspend (Uri, String) -> Bitmap?,
     onPickFolder: () -> Unit,
     onPickFiles: () -> Unit,
     onImportExternal: () -> Unit,
@@ -271,7 +274,9 @@ fun LibraryScreen(
                         items(state.items, key = { it.uri.toString() }) { item ->
                             CbzItemCard(
                                 item = item,
-                                thumbnail = state.thumbnails[item.uri],
+                                showThumbnail = state.settings.showLibraryThumbnails,
+                                getCachedThumbnail = getCachedThumbnail,
+                                onLoadThumbnail = onLoadThumbnail,
                                 selected = item.uri in state.selectedUris,
                                 onClick = {
                                     if (state.isSelectionMode) {
@@ -480,7 +485,9 @@ private fun EmptyLibraryView(
 @Composable
 private fun CbzItemCard(
     item: CbzDocumentItem,
-    thumbnail: Bitmap?,
+    showThumbnail: Boolean,
+    getCachedThumbnail: (Uri, String?) -> Bitmap?,
+    onLoadThumbnail: suspend (Uri, String) -> Bitmap?,
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -503,29 +510,41 @@ private fun CbzItemCard(
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 56.dp, height = 78.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (thumbnail != null) {
-                    Image(
-                        bitmap = thumbnail.asImageBitmap(),
-                        contentDescription = item.displayName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            if (showThumbnail) {
+                var thumbnail by remember(item.uri, item.coverEntryName) {
+                    mutableStateOf(getCachedThumbnail(item.uri, item.coverEntryName))
                 }
+                LaunchedEffect(item.uri, item.coverEntryName) {
+                    val coverEntry = item.coverEntryName
+                    if (thumbnail == null && coverEntry != null) {
+                        thumbnail = onLoadThumbnail(item.uri, coverEntry)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(width = 56.dp, height = 78.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val bmp = thumbnail
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = item.displayName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
             }
-            Spacer(Modifier.width(12.dp))
             val (headlineText, sublineText) = item.comicInfo.formatLibraryCardLines(
                 displayName = item.displayName,
                 emptyFallback = stringResource(R.string.no_metadata),

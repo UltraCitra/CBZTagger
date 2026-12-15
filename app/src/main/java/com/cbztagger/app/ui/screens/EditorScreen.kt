@@ -135,7 +135,8 @@ import kotlin.math.roundToInt
 fun EditorScreen(
     editor: EditorState,
     settings: AppSettings,
-    coverThumbnail: Bitmap?,
+    initialCoverThumbnail: Bitmap?,
+    onLoadCoverThumbnail: suspend (Uri, String) -> Bitmap?,
     onBack: () -> Unit,
     onDraftChange: ((ComicInfo) -> ComicInfo) -> Unit,
     onCompressionLevelChange: (Int) -> Unit,
@@ -155,6 +156,15 @@ fun EditorScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var previewPageIndex by rememberSaveable(itemKey) { mutableStateOf<Int?>(null) }
+    var coverThumbnail by remember(editor.item.uri, editor.item.coverEntryName) {
+        mutableStateOf(initialCoverThumbnail)
+    }
+    LaunchedEffect(editor.item.uri, editor.item.coverEntryName) {
+        val coverEntry = editor.item.coverEntryName
+        if (coverThumbnail == null && coverEntry != null) {
+            coverThumbnail = onLoadCoverThumbnail(editor.item.uri, coverEntry)
+        }
+    }
 
     BackHandler(enabled = tabIndex == 2 && pagesBatchMode) {
         pagesBatchMode = false

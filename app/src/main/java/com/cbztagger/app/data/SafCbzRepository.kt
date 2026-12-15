@@ -421,6 +421,23 @@ class SafCbzRepository(private val context: Context) {
     suspend fun loadThumbnail(uri: Uri, entryName: String, maxDimension: Int = 360): Bitmap? =
         withContext(Dispatchers.IO) {
             runCatching {
+                val activeFile = if (editorSessionUri == uri) editorSessionFile?.takeIf { it.exists() } else null
+                if (activeFile != null) {
+                    val bytes = CbzArchive.readEntryBytes(activeFile, entryName) ?: return@withContext null
+                    return@withContext decodeSampledBitmap(bytes, maxDimension, maxDimension)
+                }
+
+                // Fast path: stream only up to the target entry (usually the first entry) without copying the whole CBZ
+                val streamedBytes = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        CbzArchive.readEntryBytes(input, entryName)
+                    }
+                }.getOrNull()
+                if (streamedBytes != null) {
+                    return@withContext decodeSampledBitmap(streamedBytes, maxDimension, maxDimension)
+                }
+
+                // Fallback for archives with headers ZipInputStream cannot parse cleanly
                 withTempCopy(uri) { tempFile ->
                     val bytes = CbzArchive.readEntryBytes(tempFile, entryName) ?: return@withTempCopy null
                     decodeSampledBitmap(bytes, maxDimension, maxDimension)

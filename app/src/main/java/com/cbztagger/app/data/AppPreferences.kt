@@ -30,6 +30,7 @@ data class AppSettings(
     val externalImportFolderName: String? = null,
     val sequentialRenameOnExternalImport: Boolean = false,
     val deleteExternalSourceAfterImport: Boolean = false,
+    val showLibraryThumbnails: Boolean = true,
     val showPageListThumbnails: Boolean = true,
     val previewFollowMangaDirection: Boolean = false,
     val appLanguage: String = AppLanguage.SYSTEM,
@@ -57,6 +58,7 @@ class AppPreferences(context: Context) {
             externalImportFolderName = prefs.getString(KEY_EXTERNAL_IMPORT_NAME, null),
             sequentialRenameOnExternalImport = prefs.getBoolean(KEY_SEQUENTIAL_RENAME_EXTERNAL_IMPORT, false),
             deleteExternalSourceAfterImport = prefs.getBoolean(KEY_DELETE_EXTERNAL_SOURCE, false),
+            showLibraryThumbnails = prefs.getBoolean(KEY_SHOW_LIBRARY_THUMBNAILS, true),
             showPageListThumbnails = prefs.getBoolean(KEY_SHOW_PAGE_LIST_THUMBNAILS, true),
             previewFollowMangaDirection = prefs.getBoolean(KEY_PREVIEW_FOLLOW_MANGA_DIR, false),
             appLanguage = AppLanguage.normalize(prefs.getString(KEY_APP_LANGUAGE, AppLanguage.SYSTEM)),
@@ -85,6 +87,7 @@ class AppPreferences(context: Context) {
             .putString(KEY_EXTERNAL_IMPORT_NAME, settings.externalImportFolderName)
             .putBoolean(KEY_SEQUENTIAL_RENAME_EXTERNAL_IMPORT, settings.sequentialRenameOnExternalImport)
             .putBoolean(KEY_DELETE_EXTERNAL_SOURCE, settings.deleteExternalSourceAfterImport)
+            .putBoolean(KEY_SHOW_LIBRARY_THUMBNAILS, settings.showLibraryThumbnails)
             .putBoolean(KEY_SHOW_PAGE_LIST_THUMBNAILS, settings.showPageListThumbnails)
             .putBoolean(KEY_PREVIEW_FOLLOW_MANGA_DIR, settings.previewFollowMangaDirection)
             .putString(KEY_APP_LANGUAGE, AppLanguage.normalize(settings.appLanguage))
@@ -108,6 +111,7 @@ class AppPreferences(context: Context) {
         private const val KEY_EXTERNAL_IMPORT_NAME = "external_import_folder_name"
         private const val KEY_SEQUENTIAL_RENAME_EXTERNAL_IMPORT = "sequential_rename_external_import"
         private const val KEY_DELETE_EXTERNAL_SOURCE = "delete_external_source_after_import"
+        private const val KEY_SHOW_LIBRARY_THUMBNAILS = "show_library_thumbnails"
         private const val KEY_SHOW_PAGE_LIST_THUMBNAILS = "show_page_list_thumbnails"
         private const val KEY_PREVIEW_FOLLOW_MANGA_DIR = "preview_follow_manga_direction"
     }

@@ -264,4 +264,25 @@ class CbzArchiveTest {
         }
         assertEquals("Store (무압축)", CbzArchive.inspect(file).compressionSummary)
     }
+
+    @Test
+    fun readEntryBytesFromStreamReadsTargetEntry() {
+        val file = tempFolder.newFile("stream_cover.cbz")
+        val coverBytes = "COVER_IMAGE_BYTES".toByteArray()
+        val page2Bytes = ByteArray(4_096) { (it % 251).toByte() }
+        ZipOutputStream(FileOutputStream(file)).use { zos ->
+            zos.putNextEntry(ZipEntry("000.jpg"))
+            zos.write(coverBytes)
+            zos.closeEntry()
+            zos.putNextEntry(ZipEntry("001.jpg"))
+            zos.write(page2Bytes)
+            zos.closeEntry()
+        }
+
+        val readCover = file.inputStream().use { CbzArchive.readEntryBytes(it, "000.jpg") }
+        val readMissing = file.inputStream().use { CbzArchive.readEntryBytes(it, "999.jpg") }
+
+        assertEquals(coverBytes.toList(), readCover?.toList())
+        assertEquals(null, readMissing)
+    }
 }

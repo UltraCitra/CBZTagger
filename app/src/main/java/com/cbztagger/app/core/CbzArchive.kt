@@ -1,14 +1,17 @@
 package com.cbztagger.app.core
 
+import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.util.Locale
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 data class CbzSummary(
@@ -140,6 +143,23 @@ object CbzArchive {
             val entry = zf.getEntry(entryName) ?: return null
             return zf.getInputStream(entry).use { it.readBytes() }
         }
+    }
+
+    /**
+     * Streams a ZIP input until [entryName] is found and stops immediately without reading the
+     * remainder of the archive. Ideal for cover thumbnails (usually the first entry) over SAF.
+     */
+    fun readEntryBytes(input: InputStream, entryName: String): ByteArray? {
+        ZipInputStream(BufferedInputStream(input, 64 * 1024)).use { zis ->
+            while (true) {
+                val entry = zis.nextEntry ?: break
+                if (!entry.isDirectory && entry.name == entryName) {
+                    return zis.readBytes()
+                }
+                zis.closeEntry()
+            }
+        }
+        return null
     }
 
     fun planSequentialPageRenames(pageNames: List<String>): List<Pair<String, String>> {

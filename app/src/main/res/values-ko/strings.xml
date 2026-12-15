@@ -236,7 +236,9 @@
     <string name="settings_external_sequential_desc">이름 순서대로 000, 001, 002… 형식으로 변경합니다.</string>
     <string name="settings_external_delete_title">불러오기 후 원본 폴더 삭제</string>
     <string name="settings_external_delete_desc">성공한 폴더만 삭제하며 실패한 항목은 유지합니다.</string>
-    <string name="settings_pages_title">페이지 목록 및 미리보기 설정</string>
+    <string name="settings_pages_title">목록 및 미리보기 설정</string>
+    <string name="settings_library_thumbnails_title">라이브러리 목록에서 표지 보이기</string>
+    <string name="settings_library_thumbnails_desc">메인 목록에 표지 썸네일을 표시합니다.</string>
     <string name="settings_thumbnails_title">페이지 목록에서 이미지 보이기</string>
     <string name="settings_thumbnails_desc">메타데이터 편집 &gt; 페이지 탭 목록에 썸네일을 표시합니다.</string>
     <string name="settings_manga_dir_title">미리보기 이동 시 Manga 태그 방향 따르기</string>

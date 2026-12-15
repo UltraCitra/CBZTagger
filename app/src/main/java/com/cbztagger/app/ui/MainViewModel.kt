@@ -3,6 +3,7 @@ package com.cbztagger.app.ui
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
+import android.util.LruCache
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -25,6 +26,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.util.Locale
 
 enum class ActiveScreen {
@@ -75,7 +78,6 @@ data class MainUiState(
     val currentFolderName: String? = null,
     val items: List<CbzDocumentItem> = emptyList(),
     val selectedUris: Set<Uri> = emptySet(),
-    val thumbnails: Map<Uri, Bitmap> = emptyMap(),
     val editor: EditorState? = null,
     val externalImport: ExternalImportUiState? = null,
     val progress: ProgressState? = null,
@@ -88,6 +90,46 @@ data class MainUiState(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = AppPreferences(application)
     private val repo = SafCbzRepository(application)
+
+    private val coverThumbnailCache: LruCache<String, Bitmap> = object : LruCache<String, Bitmap>(
+        ((Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt()).coerceIn(4 * 1024, 24 * 1024),
+    ) {
+        override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+    }
+    private val coverDecodeSemaphore = Semaphore(2)
+
+    private fun coverCacheKey(uri: Uri, entryName: String): String = "${uri}|${entryName}"
+
+    fun getCachedCoverThumbnail(uri: Uri, entryName: String?): Bitmap? {
+        if (entryName.isNullOrBlank()) return null
+        return coverThumbnailCache.get(coverCacheKey(uri, entryName))
+    }
+
+    suspend fun loadCoverThumbnail(uri: Uri, entryName: String): Bitmap? {
+        val key = coverCacheKey(uri, entryName)
+        coverThumbnailCache.get(key)?.let { return it }
+        val decoded = coverDecodeSemaphore.withPermit {
+            coverThumbnailCache.get(key)?.let { return@withPermit it }
+            repo.loadThumbnail(uri, entryName, maxDimension = 280)
+        }
+        if (decoded != null) {
+            coverThumbnailCache.put(key, decoded)
+        }
+        return decoded
+    }
+
+    private fun moveCachedCoverThumbnail(oldUri: Uri, newUri: Uri, entryName: String?) {
+        if (entryName.isNullOrBlank() || oldUri == newUri) return
+        val existing = coverThumbnailCache.remove(coverCacheKey(oldUri, entryName))
+        if (existing != null) {
+            coverThumbnailCache.put(coverCacheKey(newUri, entryName), existing)
+        }
+    }
+
+    private fun evictCachedCoverThumbnail(uri: Uri, entryName: String?) {
+        if (entryName.isNullOrBlank()) return
+        coverThumbnailCache.remove(coverCacheKey(uri, entryName))
+    }
 
     private fun str(@StringRes resId: Int, vararg args: Any): String =
         AppLocaleHelper.wrapContext(getApplication()).getString(resId, *args)
@@ -184,6 +226,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 folderName to loaded
             }
                 .onSuccess { (folderName, loaded) ->
+                    coverThumbnailCache.evictAll()
                     val sortedLoaded = sortLibraryItems(loaded)
                     _uiState.update {
                         it.copy(
@@ -193,7 +236,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             statusMessage = str(R.string.msg_folder_loaded, sortedLoaded.size),
                         )
                     }
-                    loadThumbnailsFor(sortedLoaded)
                 }
                 .onFailure { err ->
                     _uiState.update {
@@ -230,7 +272,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     statusMessage = str(R.string.msg_files_added, added),
                 )
             }
-            loadThumbnailsFor(list)
         }
     }
 
@@ -242,7 +283,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val merged = sortLibraryItems((_uiState.value.items.filterNot { it.uri == uri }) + item)
                     _uiState.update { it.copy(items = merged, progress = null) }
                     openEditor(item)
-                    loadThumbnailsFor(listOf(item))
                 }
                 .onFailure { err ->
                     _uiState.update {
@@ -252,19 +292,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }
-        }
-    }
-
-    private fun loadThumbnailsFor(items: List<CbzDocumentItem>) {
-        viewModelScope.launch {
-            for (item in items) {
-                if (_uiState.value.thumbnails.containsKey(item.uri)) continue
-                val cover = item.coverEntryName ?: continue
-                val bmp = repo.loadThumbnail(item.uri, cover, maxDimension = 280) ?: continue
-                _uiState.update { state ->
-                    state.copy(thumbnails = state.thumbnails + (item.uri to bmp))
-                }
-            }
         }
     }
 
@@ -471,16 +498,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }.getOrElse {
                     ed.item.copy(uri = renamedUri, displayName = actualName)
                 }
+                moveCachedCoverThumbnail(ed.item.uri, renamedUri, refreshed.coverEntryName ?: ed.item.coverEntryName)
                 _uiState.update { state ->
-                    val oldThumb = state.thumbnails[ed.item.uri]
-                    val nextThumbs = if (oldThumb != null) {
-                        state.thumbnails - ed.item.uri + (renamedUri to oldThumb)
-                    } else {
-                        state.thumbnails
-                    }
                     state.copy(
                         items = sortLibraryItems(state.items.map { if (it.uri == ed.item.uri) refreshed else it }),
-                        thumbnails = nextThumbs,
                         editor = ed.copy(item = refreshed),
                         progress = null,
                         statusMessage = str(R.string.msg_rename_complete, actualName),
@@ -713,10 +734,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     statusMessage = summaryMsg,
                 )
             }
-
-            if (shouldMergeIntoList && importedItems.isNotEmpty()) {
-                loadThumbnailsFor(importedItems)
-            }
         }
     }
 
@@ -742,6 +759,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (repo.deleteDocument(item.uri)) {
                     deletedUris += item.uri
+                    evictCachedCoverThumbnail(item.uri, item.coverEntryName)
                 } else {
                     failedCount++
                 }
@@ -757,7 +775,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { state ->
                 state.copy(
                     items = state.items.filterNot { it.uri in deletedUris },
-                    thumbnails = state.thumbnails - deletedUris,
                     selectedUris = emptySet(),
                     progress = null,
                     statusMessage = summaryMsg,
@@ -926,7 +943,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             var skippedCount = 0
             var failedCount = 0
             val currentItems = _uiState.value.items.toMutableList()
-            val thumbs = _uiState.value.thumbnails.toMutableMap()
 
             val rootTreeUri = _uiState.value.settings.lastFolderUri
                 ?.takeIf { it.isNotBlank() }
@@ -987,7 +1003,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (pos >= 0) {
                         currentItems[pos] = item.copy(uri = newUri, displayName = actualName)
                     }
-                    thumbs.remove(item.uri)?.let { thumbs[newUri] = it }
+                    moveCachedCoverThumbnail(item.uri, newUri, item.coverEntryName)
                     renamedCount++
                 } else {
                     existingNamesLower.add(oldLower)
@@ -1011,7 +1027,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     items = currentItems,
-                    thumbnails = thumbs,
                     selectedUris = emptySet(),
                     progress = null,
                     statusMessage = summaryMsg,

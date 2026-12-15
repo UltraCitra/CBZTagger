@@ -236,7 +236,9 @@
     <string name="settings_external_sequential_desc">Renames images in natural order to 000, 001, 002… when importing.</string>
     <string name="settings_external_delete_title">Delete original folders after import</string>
     <string name="settings_external_delete_desc">Deletes successfully imported folders only; failed items are kept.</string>
-    <string name="settings_pages_title">Page List &amp; Preview</string>
+    <string name="settings_pages_title">Lists &amp; Preview</string>
+    <string name="settings_library_thumbnails_title">Show covers in library list</string>
+    <string name="settings_library_thumbnails_desc">Displays cover thumbnails in the main list.</string>
     <string name="settings_thumbnails_title">Show thumbnails in page list</string>
     <string name="settings_thumbnails_desc">Displays page thumbnails in Editor &gt; Pages tab.</string>
     <string name="settings_manga_dir_title">Follow Manga tag direction in preview</string>
