@@ -31,26 +31,27 @@ Download the latest APK from [GitHub Releases](https://github.com/UltraCitra/CBZ
 ### 1. Offline & Local-Only
 - Works completely offline on local storage with no `INTERNET` permission.
 - Opens folders, subfolders, and individual `.cbz` files while preserving any custom XML tags already present.
-- Supports English & Korean UI and System, Light, and Dark themes.
 
-### 2. Metadata Editing
+### 2. Metadata Editing & Page Management
 - Edit series, issue and volume numbers, title, publisher, release date, genre, reading direction, summary, notes, and author credits.
 - Auto-extract metadata from English and Korean filenames, and fill series-based titles in one tap.
-- Prompts before leaving when there are unsaved changes.
-
-### 3. Page Management, Bookmarks & Preview
 - Assign cover, story, double-page, and other page types individually or in batches with range selection.
-- Add, edit, or bulk-manage page bookmarks, with bookmark markers along the fast scrollbar.
-- Preview pages with swipe gestures or arrow buttons, with optional right-to-left navigation and page list thumbnails.
+- Add, edit, or bulk-manage page bookmarks.
 
-### 4. ZIP Compression & Batch Tools
-- **Keep Original** updates `ComicInfo.xml` quickly without recompressing images; **Compress** supports levels 0–9 and automatically keeps incompressible image formats uncompressed.
-- Long-press in the library for **Batch Compress**, **Batch Edit Tags**, **Batch Parse Filenames**, **Batch Rename**, and **Batch Delete**.
+### 3. ZIP Compression & Batch Tools
+- **Keep Original** updates `ComicInfo.xml` quickly without recompressing images, and **Compress** supports levels 0–9.
+- Incompressible image formats are compressed only when smaller, with a setting to skip them.
+- Supports **Batch Compress**, **Batch Edit Tags**, **Batch Parse Filenames**, **Batch Rename**, and **Batch Delete** in the library.
 
-### 5. Import External Image Folders
-- Packs external image folders and nested chapter subfolders into a single `.cbz` archive while preserving the internal folder structure.
+### 4. Import External Image Folders
+- Packs external image folders and nested subfolders into a single `.cbz` archive while preserving the internal folder structure.
 - Keeps original filenames in natural order by default, with optional sequential renumbering and optional deletion of source folders after import.
 - Automatically places `ComicInfo.xml` at the CBZ root. If multiple exist across subfolders, the most recently modified one is promoted to root and the rest are preserved as `.bak`.
+
+### 5. E-Ink Mode & Library Cache
+- Dedicated **E-Ink Mode** with high-contrast Light/Dark themes and a minimal, flicker-free UI.
+- Replaces scrolling with page-by-page navigation supporting swipe, direct page jump, volume keys, page keys, and directional keys.
+- **Library Cache** speeds up startup loading, with on/off control, cache size inspection, and one-tap clearing in Settings.
 
 ---
 
