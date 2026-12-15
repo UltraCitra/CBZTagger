@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -78,6 +80,8 @@ import com.cbztagger.app.ui.ActiveScreen
 import com.cbztagger.app.ui.MainViewModel
 import com.cbztagger.app.ui.components.AppAlertDialog
 import com.cbztagger.app.ui.components.EInkDismissButton
+import com.cbztagger.app.ui.components.EInkPageTurnDispatcher
+import com.cbztagger.app.ui.components.LocalEInkPageTurnDispatcher
 import com.cbztagger.app.ui.ProgressState
 import com.cbztagger.app.ui.dialogs.ExternalImportDialog
 import com.cbztagger.app.ui.screens.EditorScreen
@@ -87,7 +91,40 @@ import com.cbztagger.app.ui.theme.ComicTagTheme
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
+    private val eInkPageTurnDispatcher = EInkPageTurnDispatcher()
     private var activeLocalizedResources: Resources? = null
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (eInkPageTurnDispatcher.hasActiveHandler) {
+            val isDpad = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+            val isPrevKey = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
+                event.keyCode == KeyEvent.KEYCODE_PAGE_UP ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_UP
+            val isNextKey = event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
+                event.keyCode == KeyEvent.KEYCODE_PAGE_DOWN ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+            if (isPrevKey || isNextKey) {
+                val textInputActive = isDpad &&
+                    (getSystemService(InputMethodManager::class.java)?.isAcceptingText == true)
+                if (!textInputActive) {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                        if (isPrevKey) {
+                            eInkPageTurnDispatcher.dispatchPrev()
+                        } else {
+                            eInkPageTurnDispatcher.dispatchNext()
+                        }
+                    }
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocaleHelper.wrapContext(newBase))
@@ -161,6 +198,7 @@ class MainActivity : ComponentActivity() {
                 LocalConfiguration provides localizedContext.resources.configuration,
                 LocalActivityResultRegistryOwner provides this@MainActivity,
                 LocalOnBackPressedDispatcherOwner provides this@MainActivity,
+                LocalEInkPageTurnDispatcher provides eInkPageTurnDispatcher,
             ) {
                 ComicTagTheme(darkTheme = useDarkTheme, eInkMode = eInkMode) {
                     ComicTagApp(viewModel = viewModel, activity = this@MainActivity)

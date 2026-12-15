@@ -3,6 +3,8 @@ package com.cbztagger.app.ui.components
 import android.view.WindowManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,11 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -27,25 +32,40 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.cbztagger.app.R
 import com.cbztagger.app.ui.theme.LocalEInkMode
+import kotlin.math.abs
 
 @Composable
 fun eInkCardBorder(isEInk: Boolean, selected: Boolean = false): BorderStroke? =
@@ -256,6 +276,133 @@ fun <T> EInkOptionPickerDialog(
 }
 
 /**
+ * Stack-based dispatcher for E-Ink hardware page-turn keys (volume, PageUp/Down, D-Pad).
+ * The most recently registered active handler (e.g. a full-screen preview overlay) takes priority.
+ */
+class EInkPageTurnDispatcher {
+    internal class Entry(
+        val onPrev: () -> Unit,
+        val onNext: () -> Unit,
+    )
+
+    private val stack = mutableListOf<Entry>()
+
+    val hasActiveHandler: Boolean
+        get() = stack.isNotEmpty()
+
+    internal fun push(entry: Entry) {
+        stack.add(entry)
+    }
+
+    internal fun remove(entry: Entry) {
+        stack.remove(entry)
+    }
+
+    fun dispatchPrev(): Boolean {
+        val top = stack.lastOrNull() ?: return false
+        top.onPrev()
+        return true
+    }
+
+    fun dispatchNext(): Boolean {
+        val top = stack.lastOrNull() ?: return false
+        top.onNext()
+        return true
+    }
+}
+
+val LocalEInkPageTurnDispatcher = staticCompositionLocalOf<EInkPageTurnDispatcher?> { null }
+
+/**
+ * Registers hardware page-turn callbacks while [enabled] is true and this composable is in composition.
+ */
+@Composable
+fun EInkHardwarePageTurnHandler(
+    enabled: Boolean,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+) {
+    val dispatcher = LocalEInkPageTurnDispatcher.current ?: return
+    val currentPrev by rememberUpdatedState(onPrev)
+    val currentNext by rememberUpdatedState(onNext)
+    DisposableEffect(dispatcher, enabled) {
+        if (!enabled) {
+            onDispose { }
+        } else {
+            val entry = EInkPageTurnDispatcher.Entry(
+                onPrev = { currentPrev() },
+                onNext = { currentNext() },
+            )
+            dispatcher.push(entry)
+            onDispose {
+                dispatcher.remove(entry)
+            }
+        }
+    }
+}
+
+/**
+ * Detects horizontal or vertical swipes (>= 60dp) in E-Ink mode without interfering with child taps
+ * or already-consumed horizontal scrolls (such as badge strips).
+ * Swipe left or up -> [onNext]; swipe right or down -> [onPrev].
+ */
+fun Modifier.eInkPageSwipe(
+    enabled: Boolean,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+): Modifier = composed {
+    if (!enabled) return@composed this
+    val currentPrev by rememberUpdatedState(onPrev)
+    val currentNext by rememberUpdatedState(onNext)
+    val thresholdPx = with(LocalDensity.current) { 60.dp.toPx() }
+    this.pointerInput(thresholdPx) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val pointerId = down.id
+            var lastPos = down.position
+            var totalX = 0f
+            var totalY = 0f
+            var multiTouch = false
+            var childConsumedDrag = false
+
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Main)
+                if (event.changes.count { it.pressed } > 1) {
+                    multiTouch = true
+                }
+                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                if (!change.pressed) {
+                    if (!multiTouch && !childConsumedDrag) {
+                        val absX = abs(totalX)
+                        val absY = abs(totalY)
+                        if (absX >= thresholdPx || absY >= thresholdPx) {
+                            if (absX >= absY) {
+                                if (totalX < 0f) currentNext() else currentPrev()
+                            } else {
+                                if (totalY < 0f) currentNext() else currentPrev()
+                            }
+                        }
+                    }
+                    break
+                }
+                if (change.isConsumed) {
+                    childConsumedDrag = true
+                }
+                val delta = change.position - lastPos
+                lastPos = change.position
+                if (!childConsumedDrag) {
+                    totalX += delta.x
+                    totalY += delta.y
+                    if (!multiTouch && (abs(totalX) >= thresholdPx || abs(totalY) >= thresholdPx)) {
+                        change.consume()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
  * E-reader style discrete page navigation bar (Prev / "X / Y" / Next) for E-Ink mode.
  */
 @Composable
@@ -265,10 +412,18 @@ fun EInkPagerBar(
     onPrev: () -> Unit,
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
+    onSelectPage: ((Int) -> Unit)? = null,
 ) {
     val safeTotal = totalPages.coerceAtLeast(1)
     val safePage = currentPage.coerceIn(0, safeTotal - 1)
     val canTurn = safeTotal > 1
+    var showJumpDialog by remember { mutableStateOf(false) }
+    var jumpInput by remember { mutableStateOf("") }
+    EInkHardwarePageTurnHandler(
+        enabled = LocalEInkMode.current && canTurn && !showJumpDialog,
+        onPrev = onPrev,
+        onNext = onNext,
+    )
     val outlineColor = MaterialTheme.colorScheme.outline
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -294,11 +449,29 @@ fun EInkPagerBar(
                     Icon(Icons.Default.ChevronLeft, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text(stringResource(R.string.eink_pager_prev), maxLines = 1)
                 }
-                Text(
-                    text = "${safePage + 1} / $safeTotal",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
+                if (canTurn && onSelectPage != null) {
+                    OutlinedButton(
+                        onClick = {
+                            jumpInput = ""
+                            showJumpDialog = true
+                        },
+                        border = BorderStroke(1.dp, outlineColor),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = "${safePage + 1} / $safeTotal",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "${safePage + 1} / $safeTotal",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
                 OutlinedButton(
                     onClick = onNext,
                     enabled = canTurn,
@@ -313,5 +486,50 @@ fun EInkPagerBar(
                 }
             }
         }
+    }
+
+    if (showJumpDialog && onSelectPage != null) {
+        val parsedPage = jumpInput.toIntOrNull()
+        val isValid = parsedPage != null && parsedPage in 1..safeTotal
+        val submitJump = {
+            if (isValid && parsedPage != null) {
+                onSelectPage(parsedPage - 1)
+                showJumpDialog = false
+            }
+        }
+        AppAlertDialog(
+            onDismissRequest = { showJumpDialog = false },
+            title = { Text(stringResource(R.string.eink_pager_jump_title)) },
+            text = {
+                OutlinedTextField(
+                    value = jumpInput,
+                    onValueChange = { raw -> jumpInput = raw.filter { it.isDigit() } },
+                    label = { Text(stringResource(R.string.eink_pager_jump_hint, safeTotal)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Go,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onGo = { submitJump() },
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = submitJump,
+                    enabled = isValid,
+                ) {
+                    Text(stringResource(R.string.eink_pager_jump_go), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                EInkDismissButton(
+                    onClick = { showJumpDialog = false },
+                    text = stringResource(R.string.action_cancel),
+                )
+            },
+        )
     }
 }

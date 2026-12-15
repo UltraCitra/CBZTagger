@@ -79,6 +79,7 @@ import com.cbztagger.app.ui.components.EInkPagerBar
 import com.cbztagger.app.ui.components.RenameOptionsSection
 import com.cbztagger.app.ui.components.ZipCompressionControl
 import com.cbztagger.app.ui.components.eInkCardBorder
+import com.cbztagger.app.ui.components.eInkPageSwipe
 import com.cbztagger.app.ui.components.eInkSurfaceColor
 import com.cbztagger.app.ui.theme.LocalEInkMode
 
@@ -668,6 +669,11 @@ fun SettingsScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .eInkPageSwipe(
+                            enabled = !isImeVisible,
+                            onPrev = { eInkSettingsPage = (safePage - 1 + totalSettingsPages) % totalSettingsPages },
+                            onNext = { eInkSettingsPage = (safePage + 1) % totalSettingsPages },
+                        )
                         .verticalScroll(eInkScrollState, enabled = isImeVisible)
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -687,6 +693,7 @@ fun SettingsScreen(
                         totalPages = totalSettingsPages,
                         onPrev = { eInkSettingsPage = (safePage - 1 + totalSettingsPages) % totalSettingsPages },
                         onNext = { eInkSettingsPage = (safePage + 1) % totalSettingsPages },
+                        onSelectPage = { eInkSettingsPage = it.coerceIn(0, totalSettingsPages - 1) },
                     )
                 }
             }

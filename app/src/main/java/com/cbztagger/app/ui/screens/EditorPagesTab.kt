@@ -82,6 +82,7 @@ import com.cbztagger.app.core.PageType
 import com.cbztagger.app.ui.components.AppAlertDialog
 import com.cbztagger.app.ui.components.EInkDismissButton
 import com.cbztagger.app.ui.components.EInkPagerBar
+import com.cbztagger.app.ui.components.eInkPageSwipe
 import com.cbztagger.app.ui.components.FastScrollIndicator
 import com.cbztagger.app.ui.components.FastScrollbarMath
 import com.cbztagger.app.ui.components.LazyListFastScrollbar
@@ -467,6 +468,11 @@ internal fun PagesTab(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .eInkPageSwipe(
+                    enabled = isEInk && totalEInkPages > 1,
+                    onPrev = { eInkPagesPage = (safeEInkPagesPage - 1 + totalEInkPages) % totalEInkPages },
+                    onNext = { eInkPagesPage = (safeEInkPagesPage + 1) % totalEInkPages },
+                )
                 .onSizeChanged { listContainerHeightPx = it.height },
         ) {
             Row(modifier = Modifier.fillMaxSize()) {
@@ -722,6 +728,7 @@ internal fun PagesTab(
                 totalPages = totalEInkPages,
                 onPrev = { eInkPagesPage = (safeEInkPagesPage - 1 + totalEInkPages) % totalEInkPages },
                 onNext = { eInkPagesPage = (safeEInkPagesPage + 1) % totalEInkPages },
+                onSelectPage = { eInkPagesPage = it.coerceIn(0, totalEInkPages - 1) },
             )
         }
     }

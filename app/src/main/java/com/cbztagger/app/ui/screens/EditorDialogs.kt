@@ -70,6 +70,7 @@ import com.cbztagger.app.core.PageType
 import com.cbztagger.app.ui.components.AppAlertDialog
 import com.cbztagger.app.ui.components.DisableDialogWindowAnimationsIfEInk
 import com.cbztagger.app.ui.components.EInkDismissButton
+import com.cbztagger.app.ui.components.EInkHardwarePageTurnHandler
 import com.cbztagger.app.ui.components.eInkPrimaryButtonColors
 import com.cbztagger.app.ui.components.shortLabel
 import com.cbztagger.app.ui.theme.LocalEInkMode
@@ -184,6 +185,11 @@ internal fun PageImagePreviewDialog(
     }
 
     BackHandler(onBack = onDismiss)
+    EInkHardwarePageTurnHandler(
+        enabled = pageNames.size > 1,
+        onPrev = { if (currentIndex > 0) currentIndex -= 1 },
+        onNext = { if (currentIndex < pageNames.lastIndex) currentIndex += 1 },
+    )
 
     Box(
         modifier = Modifier

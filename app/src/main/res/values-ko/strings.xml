@@ -266,6 +266,9 @@
     <string name="settings_eink_desc">E-Ink 기기에 최적화된 화면과 조작 방식으로 전환합니다.</string>
     <string name="eink_pager_prev">이전</string>
     <string name="eink_pager_next">다음</string>
+    <string name="eink_pager_jump_title">페이지 이동</string>
+    <string name="eink_pager_jump_hint">페이지 번호 (1 ~ %1$d)</string>
+    <string name="eink_pager_jump_go">이동</string>
     <string name="settings_about_title">앱 정보</string>
     <string name="settings_github_cd">GitHub 저장소 열기</string>
     <string name="settings_oss_license_cd">오픈소스 라이선스 보기</string>

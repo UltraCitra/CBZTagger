@@ -266,6 +266,9 @@
     <string name="settings_eink_desc">Switches to a display and navigation layout optimized for E-Ink devices.</string>
     <string name="eink_pager_prev">Prev</string>
     <string name="eink_pager_next">Next</string>
+    <string name="eink_pager_jump_title">Go to page</string>
+    <string name="eink_pager_jump_hint">Page number (1 - %1$d)</string>
+    <string name="eink_pager_jump_go">Go</string>
     <string name="settings_about_title">About</string>
     <string name="settings_github_cd">Open GitHub repository</string>
     <string name="settings_oss_license_cd">View open source licenses</string>

@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,6 +84,7 @@ import com.cbztagger.app.ui.components.AppAlertDialog
 import com.cbztagger.app.ui.components.AuthorCreditInput
 import com.cbztagger.app.ui.components.EInkDismissButton
 import com.cbztagger.app.ui.components.EInkPagerBar
+import com.cbztagger.app.ui.components.eInkPageSwipe
 import com.cbztagger.app.ui.components.EditorTextField
 import com.cbztagger.app.ui.components.MangaSelectorRow
 import com.cbztagger.app.ui.components.eInkCardBorder
@@ -672,6 +674,11 @@ private fun BasicInfoTab(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .eInkPageSwipe(
+                        enabled = !isImeVisible,
+                        onPrev = { eInkPage = (safePage + 2) % 3 },
+                        onNext = { eInkPage = (safePage + 1) % 3 },
+                    )
                     .verticalScroll(eInkScrollState, enabled = isImeVisible)
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -688,6 +695,7 @@ private fun BasicInfoTab(
                     totalPages = 3,
                     onPrev = { eInkPage = (safePage + 2) % 3 },
                     onNext = { eInkPage = (safePage + 1) % 3 },
+                    onSelectPage = { eInkPage = it.coerceIn(0, 2) },
                 )
             }
         }
@@ -1025,6 +1033,11 @@ private fun CreditsAndDetailsTab(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .eInkPageSwipe(
+                        enabled = !isImeVisible,
+                        onPrev = { eInkPage = (safePage - 1 + totalDetailsPages) % totalDetailsPages },
+                        onNext = { eInkPage = (safePage + 1) % totalDetailsPages },
+                    )
                     .verticalScroll(eInkScrollState, enabled = isImeVisible)
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1042,6 +1055,7 @@ private fun CreditsAndDetailsTab(
                     totalPages = totalDetailsPages,
                     onPrev = { eInkPage = (safePage - 1 + totalDetailsPages) % totalDetailsPages },
                     onNext = { eInkPage = (safePage + 1) % totalDetailsPages },
+                    onSelectPage = { eInkPage = it.coerceIn(0, totalDetailsPages - 1) },
                 )
             }
         }

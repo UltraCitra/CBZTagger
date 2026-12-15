@@ -98,6 +98,7 @@ import com.cbztagger.app.ui.components.AppAlertDialog
 import com.cbztagger.app.ui.components.AuthorCreditInput
 import com.cbztagger.app.ui.components.EInkDismissButton
 import com.cbztagger.app.ui.components.EInkPagerBar
+import com.cbztagger.app.ui.components.eInkPageSwipe
 import com.cbztagger.app.ui.components.FastScrollIndicator
 import com.cbztagger.app.ui.components.LazyListFastScrollbar
 import com.cbztagger.app.ui.components.MangaSelectorRow
@@ -311,6 +312,11 @@ fun LibraryScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .eInkPageSwipe(
+                            enabled = isEInk && totalPages > 1,
+                            onPrev = { onEInkPageChange((safeEInkPage - 1 + totalPages) % totalPages) },
+                            onNext = { onEInkPageChange((safeEInkPage + 1) % totalPages) },
+                        )
                         .onSizeChanged { listContainerHeightPx = it.height },
                 ) {
                     Row(modifier = Modifier.fillMaxSize()) {
@@ -400,6 +406,7 @@ fun LibraryScreen(
                         totalPages = totalPages,
                         onPrev = { onEInkPageChange((safeEInkPage - 1 + totalPages) % totalPages) },
                         onNext = { onEInkPageChange((safeEInkPage + 1) % totalPages) },
+                        onSelectPage = { onEInkPageChange(it.coerceIn(0, totalPages - 1)) },
                     )
                 }
             }
