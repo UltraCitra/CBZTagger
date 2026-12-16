@@ -381,6 +381,7 @@ fun ZipCompressionSlider(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (onSkipInefficientCompressionChange != null) {
+            val toggleEnabled = clamped > 0
             Spacer(Modifier.height(10.dp))
             HorizontalDivider()
             Spacer(Modifier.height(8.dp))
@@ -394,17 +395,27 @@ fun ZipCompressionSlider(
                         text = stringResource(R.string.zip_skip_inefficient_title),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
+                        color = if (toggleEnabled) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        },
                     )
                     Text(
                         text = stringResource(R.string.zip_skip_inefficient_desc),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (toggleEnabled) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                        },
                     )
                 }
                 Spacer(Modifier.width(10.dp))
                 Switch(
                     checked = skipInefficientCompression,
                     onCheckedChange = onSkipInefficientCompressionChange,
+                    enabled = toggleEnabled,
                 )
             }
         }

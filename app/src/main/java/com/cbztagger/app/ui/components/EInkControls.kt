@@ -489,11 +489,10 @@ fun EInkPagerBar(
     }
 
     if (showJumpDialog && onSelectPage != null) {
-        val parsedPage = jumpInput.toIntOrNull()
-        val isValid = parsedPage != null && parsedPage in 1..safeTotal
+        val validPage = jumpInput.toIntOrNull()?.takeIf { it in 1..safeTotal }
         val submitJump = {
-            if (isValid && parsedPage != null) {
-                onSelectPage(parsedPage - 1)
+            if (validPage != null) {
+                onSelectPage(validPage - 1)
                 showJumpDialog = false
             }
         }
@@ -519,7 +518,7 @@ fun EInkPagerBar(
             confirmButton = {
                 Button(
                     onClick = submitJump,
-                    enabled = isValid,
+                    enabled = validPage != null,
                 ) {
                     Text(stringResource(R.string.eink_pager_jump_go), fontWeight = FontWeight.Bold)
                 }
