@@ -985,6 +985,18 @@ private val OPEN_SOURCE_LIBRARIES = listOf(
         license = "Apache License 2.0",
         url = "https://developer.android.com/jetpack/compose",
     ),
+    OpenSourceLibraryNotice(
+        name = "Guava ListenableFuture",
+        copyright = "Copyright The Guava Authors",
+        license = "Apache License 2.0",
+        url = "https://github.com/google/guava",
+    ),
+    OpenSourceLibraryNotice(
+        name = "JetBrains Java Annotations",
+        copyright = "Copyright JetBrains s.r.o.",
+        license = "Apache License 2.0",
+        url = "https://github.com/JetBrains/java-annotations",
+    ),
 )
 
 private val APACHE_2_LICENSE_TEXT = """
