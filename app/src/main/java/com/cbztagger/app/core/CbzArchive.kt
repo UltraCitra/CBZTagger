@@ -80,12 +80,17 @@ object CbzArchive {
         entryName: String,
         compressionLevel: Int,
         originalMethod: Int,
+        skipInefficientCompression: Boolean = false,
     ): Int = when {
         // ComicInfo.xml and its .bak backups are always stored with Deflate level 9
         isComicInfoOrBackupEntry(entryName) -> ZipEntry.DEFLATED
         compressionLevel == 0 -> ZipEntry.STORED
         compressionLevel in 1..9 -> {
-            if (shouldStoreUncompressed(entryName)) ZipEntry.STORED else ZipEntry.DEFLATED
+            if (skipInefficientCompression && shouldStoreUncompressed(entryName)) {
+                ZipEntry.STORED
+            } else {
+                ZipEntry.DEFLATED
+            }
         }
         else -> originalMethod // -1: keep original method per entry
     }
@@ -193,6 +198,7 @@ object CbzArchive {
         comicInfo: ComicInfo,
         compressionLevel: Int = -1,
         entryRenames: Map<String, String> = emptyMap(),
+        skipInefficientCompression: Boolean = false,
         onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> },
     ): CbzWriteResult {
         val level = compressionLevel.coerceIn(-1, 9)
@@ -225,6 +231,7 @@ object CbzArchive {
             replaceEntries = mapOf(ComicInfoXml.FILENAME to xmlBytes),
             removeEntryNames = emptySet(),
             entryRenames = entryRenames,
+            skipInefficientCompression = skipInefficientCompression,
             onProgress = onProgress,
         )
 
@@ -238,6 +245,7 @@ object CbzArchive {
     fun removeComicInfo(
         file: File,
         compressionLevel: Int = -1,
+        skipInefficientCompression: Boolean = false,
         onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> },
     ): CbzWriteResult {
         val level = compressionLevel.coerceIn(-1, 9)
@@ -249,6 +257,7 @@ object CbzArchive {
             compressionLevel = level,
             replaceEntries = emptyMap(),
             removeEntryNames = setOf(ComicInfoXml.FILENAME),
+            skipInefficientCompression = skipInefficientCompression,
             onProgress = onProgress,
         )
 
@@ -262,6 +271,7 @@ object CbzArchive {
     fun recompressOnly(
         file: File,
         compressionLevel: Int,
+        skipInefficientCompression: Boolean = false,
         onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> },
     ): CbzWriteResult {
         val level = compressionLevel.coerceIn(0, 9)
@@ -273,6 +283,7 @@ object CbzArchive {
             compressionLevel = level,
             replaceEntries = emptyMap(),
             removeEntryNames = emptySet(),
+            skipInefficientCompression = skipInefficientCompression,
             onProgress = onProgress,
         )
 
@@ -289,6 +300,7 @@ object CbzArchive {
         replaceEntries: Map<String, ByteArray>,
         removeEntryNames: Set<String>,
         entryRenames: Map<String, String> = emptyMap(),
+        skipInefficientCompression: Boolean = false,
         onProgress: (processed: Int, total: Int) -> Unit,
     ) {
         val parentDir = sourceFile.parentFile ?: File(".")
@@ -373,10 +385,47 @@ object CbzArchive {
                         }
 
                         val targetEntryName = entryRenames[entry.name] ?: entry.name
+                        val isSmartCompareCandidate = compressionLevel in 1..9 &&
+                            !skipInefficientCompression &&
+                            shouldStoreUncompressed(targetEntryName)
+
+                        if (isSmartCompareCandidate) {
+                            // Compare compressed vs uncompressed size and pick whichever is smaller
+                            val data = readStreamBytes(zin.getInputStream(entry), buffer)
+                            val trialSmaller = data.isNotEmpty() &&
+                                data.size <= 32 * 1024 * 1024 &&
+                                RawZipRewriter.deflateRaw(data, baseDeflateLevel).size < data.size
+                            if (trialSmaller) {
+                                val outEntry = ZipEntry(targetEntryName).apply {
+                                    time = entry.time
+                                    comment = entry.comment
+                                    method = ZipEntry.DEFLATED
+                                }
+                                zout.putNextEntry(outEntry)
+                                zout.write(data)
+                                zout.closeEntry()
+                            } else {
+                                val crc32 = CRC32().apply { update(data) }.value
+                                val outEntry = ZipEntry(targetEntryName).apply {
+                                    time = entry.time
+                                    comment = entry.comment
+                                    method = ZipEntry.STORED
+                                    size = data.size.toLong()
+                                    compressedSize = data.size.toLong()
+                                    crc = crc32
+                                }
+                                zout.putNextEntry(outEntry)
+                                zout.write(data)
+                                zout.closeEntry()
+                            }
+                            continue
+                        }
+
                         val targetMethod = resolveTargetMethod(
                             entryName = targetEntryName,
                             compressionLevel = compressionLevel,
                             originalMethod = entry.method,
+                            skipInefficientCompression = skipInefficientCompression,
                         )
 
                         if (targetMethod == ZipEntry.STORED) {
@@ -424,6 +473,7 @@ object CbzArchive {
                             entryName = name,
                             compressionLevel = compressionLevel,
                             originalMethod = ZipEntry.DEFLATED,
+                            skipInefficientCompression = skipInefficientCompression,
                         )
                         if (isXml) zout.setLevel(Deflater.BEST_COMPRESSION)
                         val outEntry = ZipEntry(name).apply {

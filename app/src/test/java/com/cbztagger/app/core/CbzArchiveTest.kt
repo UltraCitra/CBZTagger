@@ -200,6 +200,7 @@ class CbzArchiveTest {
             file = file,
             comicInfo = ComicInfo(series = "Mixed", number = "1"),
             compressionLevel = 6,
+            skipInefficientCompression = true,
         )
 
         ZipFile(file).use { zf ->
@@ -229,7 +230,7 @@ class CbzArchiveTest {
             assertEquals(ZipEntry.DEFLATED, zf.getEntry(ComicInfoXml.FILENAME).method)
         }
 
-        CbzArchive.recompressOnly(file, compressionLevel = 6)
+        CbzArchive.recompressOnly(file, compressionLevel = 6, skipInefficientCompression = true)
         ZipFile(file).use { zf ->
             assertEquals(ZipEntry.DEFLATED, zf.getEntry("001.jpg").method)
             assertEquals(ZipEntry.DEFLATED, zf.getEntry("003.png").method)
@@ -260,6 +261,7 @@ class CbzArchiveTest {
             file = file,
             comicInfo = ComicInfo(series = "WebP Book", number = "1"),
             compressionLevel = 6,
+            skipInefficientCompression = true,
         )
 
         ZipFile(file).use { zf ->
@@ -377,6 +379,60 @@ class CbzArchiveTest {
             assertEquals(ZipEntry.DEFLATED, bakEntry.method)
             assertEquals(expectedBakLevel9, bakEntry.compressedSize)
             assertArrayEquals(bakXmlPayload, zf.getInputStream(bakEntry).readBytes())
+        }
+    }
+
+    @Test
+    fun smartCompareCompressesInefficientFormatsOnlyWhenSmallerAndRespectsSkipToggle() {
+        val file = tempFolder.newFile("inefficient_smart_compare.cbz")
+        val compressibleWebp = ByteArray(2_048) { (it % 7).toByte() }
+        // High-entropy payload that Deflate cannot shrink (compressed size >= raw size)
+        val rng = java.util.Random(42L)
+        val incompressibleWebp = ByteArray(2_048).also { rng.nextBytes(it) }
+        assertTrue(
+            RawZipRewriter.deflateRaw(incompressibleWebp, 6).size >= incompressibleWebp.size,
+        )
+        assertTrue(
+            RawZipRewriter.deflateRaw(compressibleWebp, 6).size < compressibleWebp.size,
+        )
+
+        ZipOutputStream(FileOutputStream(file)).use { zos ->
+            listOf(
+                "001_compressible.webp" to compressibleWebp,
+                "002_incompressible.webp" to incompressibleWebp,
+            ).forEach { (name, data) ->
+                val entry = ZipEntry(name).apply {
+                    method = ZipEntry.STORED
+                    size = data.size.toLong()
+                    compressedSize = data.size.toLong()
+                    crc = CRC32().apply { update(data) }.value
+                }
+                zos.putNextEntry(entry)
+                zos.write(data)
+                zos.closeEntry()
+            }
+        }
+
+        // Default (skipInefficientCompression = false): pick smaller of DEFLATED vs STORED per entry
+        CbzArchive.recompressOnly(file, compressionLevel = 6, skipInefficientCompression = false)
+        ZipFile(file).use { zf ->
+            val e1 = zf.getEntry("001_compressible.webp")
+            assertEquals(ZipEntry.DEFLATED, e1.method)
+            assertTrue(e1.compressedSize < compressibleWebp.size.toLong())
+            assertArrayEquals(compressibleWebp, zf.getInputStream(e1).readBytes())
+
+            val e2 = zf.getEntry("002_incompressible.webp")
+            assertEquals(ZipEntry.STORED, e2.method)
+            assertArrayEquals(incompressibleWebp, zf.getInputStream(e2).readBytes())
+        }
+
+        // Toggle ON (skipInefficientCompression = true): skip trial compression and store both immediately
+        CbzArchive.recompressOnly(file, compressionLevel = 6, skipInefficientCompression = true)
+        ZipFile(file).use { zf ->
+            assertEquals(ZipEntry.STORED, zf.getEntry("001_compressible.webp").method)
+            assertEquals(ZipEntry.STORED, zf.getEntry("002_incompressible.webp").method)
+            assertArrayEquals(compressibleWebp, zf.getInputStream(zf.getEntry("001_compressible.webp")).readBytes())
+            assertArrayEquals(incompressibleWebp, zf.getInputStream(zf.getEntry("002_incompressible.webp")).readBytes())
         }
     }
 }

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CBZTagger</string>
 
@@ -225,7 +225,9 @@
     <string name="zip_mode_keep">Keep Original</string>
     <string name="zip_mode_compress">Compress</string>
     <string name="zip_keep_desc">Keeps existing image compression and only updates ComicInfo.xml quickly.</string>
-    <string name="zip_slider_desc">0 (Store) loads fastest with no compression; 1–9 (Deflate) reduces file size at higher levels with slower saves.\n(Incompressible formats are automatically stored uncompressed)</string>
+    <string name="zip_slider_desc">0 (Store) loads fastest with no compression; 1–9 (Deflate) reduces file size at higher levels with slower saves.\n(Incompressible formats are compressed only when smaller)</string>
+    <string name="zip_skip_inefficient_title">Skip compressing incompressible formats</string>
+    <string name="zip_skip_inefficient_desc">Store webp, gif, avif, etc. uncompressed immediately without testing compression for faster saves.</string>
 
     <!-- SettingsScreen -->
     <string name="settings_title">Settings</string>

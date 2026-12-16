@@ -509,10 +509,18 @@ class SafCbzRepository(private val context: Context) {
         comicInfo: ComicInfo,
         compressionLevel: Int,
         entryRenames: Map<String, String> = emptyMap(),
+        skipInefficientCompression: Boolean = false,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): CbzWriteResult = withContext(Dispatchers.IO) {
         withTempCopy(uri) { tempFile ->
-            val result = CbzArchive.writeComicInfo(tempFile, comicInfo, compressionLevel, entryRenames, onProgress)
+            val result = CbzArchive.writeComicInfo(
+                file = tempFile,
+                comicInfo = comicInfo,
+                compressionLevel = compressionLevel,
+                entryRenames = entryRenames,
+                skipInefficientCompression = skipInefficientCompression,
+                onProgress = onProgress,
+            )
             writeBackToUri(tempFile, uri)
             result
         }
@@ -521,10 +529,16 @@ class SafCbzRepository(private val context: Context) {
     suspend fun removeComicInfo(
         uri: Uri,
         compressionLevel: Int = -1,
+        skipInefficientCompression: Boolean = false,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): CbzWriteResult = withContext(Dispatchers.IO) {
         withTempCopy(uri) { tempFile ->
-            val result = CbzArchive.removeComicInfo(tempFile, compressionLevel, onProgress)
+            val result = CbzArchive.removeComicInfo(
+                file = tempFile,
+                compressionLevel = compressionLevel,
+                skipInefficientCompression = skipInefficientCompression,
+                onProgress = onProgress,
+            )
             writeBackToUri(tempFile, uri)
             result
         }
@@ -533,10 +547,16 @@ class SafCbzRepository(private val context: Context) {
     suspend fun recompressOnly(
         uri: Uri,
         compressionLevel: Int,
+        skipInefficientCompression: Boolean = false,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): CbzWriteResult = withContext(Dispatchers.IO) {
         withTempCopy(uri) { tempFile ->
-            val result = CbzArchive.recompressOnly(tempFile, compressionLevel, onProgress)
+            val result = CbzArchive.recompressOnly(
+                file = tempFile,
+                compressionLevel = compressionLevel,
+                skipInefficientCompression = skipInefficientCompression,
+                onProgress = onProgress,
+            )
             writeBackToUri(tempFile, uri)
             result
         }

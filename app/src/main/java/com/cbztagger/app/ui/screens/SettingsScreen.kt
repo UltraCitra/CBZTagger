@@ -131,6 +131,10 @@ fun SettingsScreen(
                 ZipCompressionControl(
                     level = settings.zipCompressionLevel,
                     initialSliderLevel = settings.lastCompressionSliderLevel,
+                    skipInefficientCompression = settings.skipInefficientCompression,
+                    onSkipInefficientCompressionChange = { enabled ->
+                        onUpdateSettings(settings.copy(skipInefficientCompression = enabled))
+                    },
                     onLevelChange = { newLevel ->
                         onUpdateSettings(
                             settings.copy(

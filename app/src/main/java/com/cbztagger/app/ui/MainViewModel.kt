@@ -568,6 +568,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     comicInfo = ed.draft,
                     compressionLevel = _uiState.value.settings.zipCompressionLevel,
                     entryRenames = renameMap,
+                    skipInefficientCompression = _uiState.value.settings.skipInefficientCompression,
                 ) { done, total ->
                     _uiState.update { s ->
                         s.copy(
@@ -991,7 +992,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 runCatching {
-                    val res = repo.recompressOnly(item.uri, targetLevel)
+                    val res = repo.recompressOnly(
+                        uri = item.uri,
+                        compressionLevel = targetLevel,
+                        skipInefficientCompression = _uiState.value.settings.skipInefficientCompression,
+                    )
                     beforeTotal += res.beforeBytes
                     afterTotal += res.afterBytes
                     updatedMap[item.uri] = repo.inspectUri(
@@ -1042,7 +1047,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 runCatching {
                     val merged = item.comicInfo.applyBatchPatch(patch)
-                    repo.saveComicInfo(item.uri, merged, compressionLevel)
+                    repo.saveComicInfo(
+                        uri = item.uri,
+                        comicInfo = merged,
+                        compressionLevel = compressionLevel,
+                        skipInefficientCompression = _uiState.value.settings.skipInefficientCompression,
+                    )
                     updatedMap[item.uri] = repo.inspectUri(
                         uri = item.uri,
                         knownName = item.displayName,
@@ -1085,7 +1095,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 runCatching {
                     val parsed = FilenameParser.applyToComicInfo(item.comicInfo, item.displayName, overwriteExisting)
-                    repo.saveComicInfo(item.uri, parsed, compressionLevel)
+                    repo.saveComicInfo(
+                        uri = item.uri,
+                        comicInfo = parsed,
+                        compressionLevel = compressionLevel,
+                        skipInefficientCompression = _uiState.value.settings.skipInefficientCompression,
+                    )
                     updatedMap[item.uri] = repo.inspectUri(
                         uri = item.uri,
                         knownName = item.displayName,

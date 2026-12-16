@@ -17,12 +17,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,6 +32,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +63,8 @@ fun ZipCompressionControl(
     onLevelChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     initialSliderLevel: Int = 6,
+    skipInefficientCompression: Boolean = false,
+    onSkipInefficientCompressionChange: ((Boolean) -> Unit)? = null,
 ) {
     val isCompressMode = level >= 0
     var lastSliderLevel by remember(initialSliderLevel) {
@@ -201,6 +206,8 @@ fun ZipCompressionControl(
                             onLevelChange(newLevel)
                         },
                         showHeader = false,
+                        skipInefficientCompression = skipInefficientCompression,
+                        onSkipInefficientCompressionChange = onSkipInefficientCompressionChange,
                     )
                 }
             } else {
@@ -235,6 +242,8 @@ fun ZipCompressionControl(
                                 onLevelChange(newLevel)
                             },
                             showHeader = false,
+                            skipInefficientCompression = skipInefficientCompression,
+                            onSkipInefficientCompressionChange = onSkipInefficientCompressionChange,
                         )
                     }
                 } else {
@@ -262,6 +271,8 @@ fun ZipCompressionSlider(
     onLevelChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     showHeader: Boolean = true,
+    skipInefficientCompression: Boolean = false,
+    onSkipInefficientCompressionChange: ((Boolean) -> Unit)? = null,
 ) {
     val clamped = level.coerceIn(0, 9)
     val isEInk = LocalEInkMode.current
@@ -369,5 +380,33 @@ fun ZipCompressionSlider(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (onSkipInefficientCompressionChange != null) {
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.zip_skip_inefficient_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = stringResource(R.string.zip_skip_inefficient_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Switch(
+                    checked = skipInefficientCompression,
+                    onCheckedChange = onSkipInefficientCompressionChange,
+                )
+            }
+        }
     }
 }

@@ -21,6 +21,7 @@ data class AppSettings(
     val zipCompressionLevel: Int = -1,
     val lastCompressionSliderLevel: Int = 6,
     val lastBatchCompressLevel: Int = 6,
+    val skipInefficientCompression: Boolean = false,
     val renameTemplate: String = FileRenamer.DEFAULT_TEMPLATE,
     val issuePadding: Int = 0,
     val smartCleanup: Boolean = true,
@@ -50,6 +51,7 @@ class AppPreferences(context: Context) {
             zipCompressionLevel = zipLevel,
             lastCompressionSliderLevel = prefs.getInt(KEY_LAST_SLIDER_LEVEL, defaultSlider).coerceIn(0, 9),
             lastBatchCompressLevel = prefs.getInt(KEY_LAST_BATCH_COMPRESS_LEVEL, defaultSlider).coerceIn(0, 9),
+            skipInefficientCompression = prefs.getBoolean(KEY_SKIP_INEFFICIENT_COMPRESSION, false),
             renameTemplate = prefs.getString(KEY_RENAME_TEMPLATE, FileRenamer.DEFAULT_TEMPLATE)
                 ?: FileRenamer.DEFAULT_TEMPLATE,
             issuePadding = prefs.getInt(KEY_ISSUE_PADDING, 0).coerceIn(0, 5),
@@ -82,6 +84,7 @@ class AppPreferences(context: Context) {
             .putInt(KEY_ZIP_LEVEL, clampedZip)
             .putInt(KEY_LAST_SLIDER_LEVEL, clampedSlider)
             .putInt(KEY_LAST_BATCH_COMPRESS_LEVEL, settings.lastBatchCompressLevel.coerceIn(0, 9))
+            .putBoolean(KEY_SKIP_INEFFICIENT_COMPRESSION, settings.skipInefficientCompression)
             .putString(KEY_RENAME_TEMPLATE, settings.renameTemplate)
             .putInt(KEY_ISSUE_PADDING, settings.issuePadding.coerceIn(0, 5))
             .putBoolean(KEY_SMART_CLEANUP, settings.smartCleanup)
@@ -108,6 +111,7 @@ class AppPreferences(context: Context) {
         private const val KEY_ZIP_LEVEL = "zip_compression_level"
         private const val KEY_LAST_SLIDER_LEVEL = "last_compression_slider_level"
         private const val KEY_LAST_BATCH_COMPRESS_LEVEL = "last_batch_compress_level"
+        private const val KEY_SKIP_INEFFICIENT_COMPRESSION = "skip_inefficient_compression"
         private const val KEY_RENAME_TEMPLATE = "rename_template"
         private const val KEY_ISSUE_PADDING = "issue_padding"
         private const val KEY_SMART_CLEANUP = "smart_cleanup"
