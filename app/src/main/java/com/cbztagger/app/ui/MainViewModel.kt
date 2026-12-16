@@ -995,11 +995,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun batchRecompress(targetLevel: Int) {
+    fun batchRecompress(
+        targetLevel: Int,
+        skipInefficientCompression: Boolean = _uiState.value.settings.skipInefficientCompression,
+    ) {
         val targets = _uiState.value.selectedItems
         if (targets.isEmpty()) return
         val clampedLevel = targetLevel.coerceIn(0, 9)
-        val updatedSettings = _uiState.value.settings.copy(lastBatchCompressLevel = clampedLevel)
+        val updatedSettings = _uiState.value.settings.copy(
+            lastBatchCompressLevel = clampedLevel,
+            skipInefficientCompression = skipInefficientCompression,
+        )
         prefs.save(updatedSettings)
         _uiState.update { it.copy(settings = updatedSettings) }
         viewModelScope.launch {
@@ -1022,8 +1028,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching {
                     val res = repo.recompressOnly(
                         uri = item.uri,
-                        compressionLevel = targetLevel,
-                        skipInefficientCompression = _uiState.value.settings.skipInefficientCompression,
+                        compressionLevel = clampedLevel,
+                        skipInefficientCompression = skipInefficientCompression,
                     )
                     beforeTotal += res.beforeBytes
                     afterTotal += res.afterBytes
@@ -1055,9 +1061,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun batchApplyTags(patch: BatchTagPatch, compressionLevel: Int) {
+    fun batchApplyTags(
+        patch: BatchTagPatch,
+        compressionLevel: Int,
+        skipInefficientCompression: Boolean = _uiState.value.settings.skipInefficientCompression,
+    ) {
         val targets = _uiState.value.selectedItems
         if (targets.isEmpty() || !patch.hasChanges) return
+        if (compressionLevel in 0..9 && skipInefficientCompression != _uiState.value.settings.skipInefficientCompression) {
+            val updatedSettings = _uiState.value.settings.copy(skipInefficientCompression = skipInefficientCompression)
+            prefs.save(updatedSettings)
+            _uiState.update { it.copy(settings = updatedSettings) }
+        }
         viewModelScope.launch {
             var successCount = 0
             val updatedMap = _uiState.value.items.associateBy { it.uri }.toMutableMap()
@@ -1079,7 +1094,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         uri = item.uri,
                         comicInfo = merged,
                         compressionLevel = compressionLevel,
-                        skipInefficientCompression = _uiState.value.settings.skipInefficientCompression,
+                        skipInefficientCompression = skipInefficientCompression,
                     )
                     updatedMap[item.uri] = repo.inspectUri(
                         uri = item.uri,
@@ -1103,9 +1118,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun batchParseFilenamesAndSave(overwriteExisting: Boolean, compressionLevel: Int) {
+    fun batchParseFilenamesAndSave(
+        overwriteExisting: Boolean,
+        compressionLevel: Int,
+        skipInefficientCompression: Boolean = _uiState.value.settings.skipInefficientCompression,
+    ) {
         val targets = _uiState.value.selectedItems
         if (targets.isEmpty()) return
+        if (compressionLevel in 0..9 && skipInefficientCompression != _uiState.value.settings.skipInefficientCompression) {
+            val updatedSettings = _uiState.value.settings.copy(skipInefficientCompression = skipInefficientCompression)
+            prefs.save(updatedSettings)
+            _uiState.update { it.copy(settings = updatedSettings) }
+        }
         viewModelScope.launch {
             var successCount = 0
             val updatedMap = _uiState.value.items.associateBy { it.uri }.toMutableMap()
@@ -1127,7 +1151,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         uri = item.uri,
                         comicInfo = parsed,
                         compressionLevel = compressionLevel,
-                        skipInefficientCompression = _uiState.value.settings.skipInefficientCompression,
+                        skipInefficientCompression = skipInefficientCompression,
                     )
                     updatedMap[item.uri] = repo.inspectUri(
                         uri = item.uri,

@@ -439,9 +439,9 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                     onSelectAll = { uris -> viewModel.selectAll(uris) },
                     onClearSelection = { viewModel.clearSelection() },
                     onBatchDeleteFiles = { viewModel.batchDeleteSelectedFiles() },
-                    onBatchRecompress = { viewModel.batchRecompress(it) },
-                    onBatchApplyTags = { patch, level -> viewModel.batchApplyTags(patch, level) },
-                    onBatchParseFilenames = { overwrite, level -> viewModel.batchParseFilenamesAndSave(overwrite, level) },
+                    onBatchRecompress = { level, skipInefficient -> viewModel.batchRecompress(level, skipInefficient) },
+                    onBatchApplyTags = { patch, level, skipInefficient -> viewModel.batchApplyTags(patch, level, skipInefficient) },
+                    onBatchParseFilenames = { overwrite, level, skipInefficient -> viewModel.batchParseFilenamesAndSave(overwrite, level, skipInefficient) },
                     onBatchRename = { tpl, pad, clean, oneshotTitle -> viewModel.batchRename(tpl, pad, clean, oneshotTitle) },
                 )
 

@@ -149,9 +149,9 @@ fun LibraryScreen(
     onSelectAll: (List<Uri>) -> Unit,
     onClearSelection: () -> Unit,
     onBatchDeleteFiles: () -> Unit,
-    onBatchRecompress: (Int) -> Unit,
-    onBatchApplyTags: (BatchTagPatch, Int) -> Unit,
-    onBatchParseFilenames: (Boolean, Int) -> Unit,
+    onBatchRecompress: (Int, Boolean) -> Unit,
+    onBatchApplyTags: (BatchTagPatch, Int, Boolean) -> Unit,
+    onBatchParseFilenames: (Boolean, Int, Boolean) -> Unit,
     onBatchRename: (String, Int, Boolean, Boolean) -> Unit,
 ) {
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
@@ -618,10 +618,11 @@ fun LibraryScreen(
         BatchCompressDialog(
             count = state.selectedItems.size,
             initialLevel = state.settings.lastBatchCompressLevel,
+            initialSkipInefficient = state.settings.skipInefficientCompression,
             onDismiss = { showBatchCompress = false },
-            onConfirm = { level ->
+            onConfirm = { level, skipInefficient ->
                 showBatchCompress = false
-                onBatchRecompress(level)
+                onBatchRecompress(level, skipInefficient)
             },
         )
     }
@@ -631,10 +632,11 @@ fun LibraryScreen(
             count = state.selectedItems.size,
             initialCompressionLevel = state.settings.zipCompressionLevel,
             initialSliderLevel = state.settings.lastCompressionSliderLevel,
+            initialSkipInefficient = state.settings.skipInefficientCompression,
             onDismiss = { showBatchTags = false },
-            onConfirm = { patch, level ->
+            onConfirm = { patch, level, skipInefficient ->
                 showBatchTags = false
-                onBatchApplyTags(patch, level)
+                onBatchApplyTags(patch, level, skipInefficient)
             },
         )
     }
@@ -644,10 +646,11 @@ fun LibraryScreen(
             count = state.selectedItems.size,
             initialCompressionLevel = state.settings.zipCompressionLevel,
             initialSliderLevel = state.settings.lastCompressionSliderLevel,
+            initialSkipInefficient = state.settings.skipInefficientCompression,
             onDismiss = { showBatchParse = false },
-            onConfirm = { overwrite, level ->
+            onConfirm = { overwrite, level, skipInefficient ->
                 showBatchParse = false
-                onBatchParseFilenames(overwrite, level)
+                onBatchParseFilenames(overwrite, level, skipInefficient)
             },
         )
     }
@@ -1039,16 +1042,21 @@ private fun SmallBadge(text: String) {
 private fun BatchCompressDialog(
     count: Int,
     initialLevel: Int,
+    initialSkipInefficient: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (Int) -> Unit,
+    onConfirm: (Int, Boolean) -> Unit,
 ) {
     var selectedLevel by remember { mutableIntStateOf(initialLevel.coerceIn(0, 9)) }
+    var skipInefficient by remember { mutableStateOf(initialSkipInefficient) }
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.batch_compress_title, count)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Text(
                     stringResource(R.string.batch_compress_desc),
                     style = MaterialTheme.typography.bodySmall,
@@ -1057,11 +1065,15 @@ private fun BatchCompressDialog(
                 ZipCompressionSlider(
                     level = selectedLevel,
                     onLevelChange = { selectedLevel = it },
+                    skipInefficientCompression = skipInefficient,
+                    onSkipInefficientCompressionChange = { skipInefficient = it },
                 )
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(selectedLevel) }) { Text(stringResource(R.string.batch_compress_confirm)) }
+            Button(onClick = { onConfirm(selectedLevel, skipInefficient) }) {
+                Text(stringResource(R.string.batch_compress_confirm))
+            }
         },
         dismissButton = {
             EInkDismissButton(onClick = onDismiss, text = stringResource(R.string.action_cancel))
@@ -1074,8 +1086,9 @@ private fun BatchTagEditDialog(
     count: Int,
     initialCompressionLevel: Int,
     initialSliderLevel: Int,
+    initialSkipInefficient: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (BatchTagPatch, Int) -> Unit,
+    onConfirm: (BatchTagPatch, Int, Boolean) -> Unit,
 ) {
     var series by remember { mutableStateOf("") }
     var publisher by remember { mutableStateOf("") }
@@ -1086,6 +1099,7 @@ private fun BatchTagEditDialog(
     var languageIso by remember { mutableStateOf("") }
     var manga by remember { mutableStateOf("") }
     var compressionLevel by remember { mutableIntStateOf(initialCompressionLevel) }
+    var skipInefficient by remember { mutableStateOf(initialSkipInefficient) }
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
@@ -1126,6 +1140,8 @@ private fun BatchTagEditDialog(
                     level = compressionLevel,
                     initialSliderLevel = initialSliderLevel,
                     onLevelChange = { compressionLevel = it },
+                    skipInefficientCompression = skipInefficient,
+                    onSkipInefficientCompressionChange = { skipInefficient = it },
                 )
             }
         },
@@ -1142,7 +1158,7 @@ private fun BatchTagEditDialog(
                         languageIso = languageIso.ifBlank { null },
                         manga = manga.ifBlank { null },
                     )
-                    onConfirm(patch, compressionLevel)
+                    onConfirm(patch, compressionLevel, skipInefficient)
                 },
             ) { Text(stringResource(R.string.batch_tags_confirm)) }
         },
@@ -1157,17 +1173,22 @@ private fun BatchFilenameParseDialog(
     count: Int,
     initialCompressionLevel: Int,
     initialSliderLevel: Int,
+    initialSkipInefficient: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (Boolean, Int) -> Unit,
+    onConfirm: (Boolean, Int, Boolean) -> Unit,
 ) {
     var overwriteExisting by remember { mutableStateOf(false) }
     var compressionLevel by remember { mutableIntStateOf(initialCompressionLevel) }
+    var skipInefficient by remember { mutableStateOf(initialSkipInefficient) }
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.batch_parse_title, count)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
                     stringResource(R.string.batch_parse_desc),
                     style = MaterialTheme.typography.bodySmall,
@@ -1184,11 +1205,15 @@ private fun BatchFilenameParseDialog(
                     level = compressionLevel,
                     initialSliderLevel = initialSliderLevel,
                     onLevelChange = { compressionLevel = it },
+                    skipInefficientCompression = skipInefficient,
+                    onSkipInefficientCompressionChange = { skipInefficient = it },
                 )
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(overwriteExisting, compressionLevel) }) { Text(stringResource(R.string.batch_parse_confirm)) }
+            Button(onClick = { onConfirm(overwriteExisting, compressionLevel, skipInefficient) }) {
+                Text(stringResource(R.string.batch_parse_confirm))
+            }
         },
         dismissButton = {
             EInkDismissButton(onClick = onDismiss, text = stringResource(R.string.action_cancel))
