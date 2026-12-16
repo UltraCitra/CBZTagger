@@ -243,6 +243,12 @@
     <string name="settings_pages_title">목록 및 미리보기 설정</string>
     <string name="settings_library_thumbnails_title">라이브러리 목록에서 표지 보이기</string>
     <string name="settings_library_thumbnails_desc">메인 목록에 표지 썸네일을 표시합니다.</string>
+    <string name="settings_flatten_library_title">모든 책을 하나의 목록으로 보기</string>
+    <string name="settings_flatten_library_desc">켜면 폴더 구분 없이 모든 CBZ 파일을 한 목록에 표시합니다. 끄면 폴더 구조대로 탐색합니다.</string>
+    <string name="library_folder_up">상위 폴더</string>
+    <string name="library_folder_root">전체</string>
+    <string name="library_folder_book_count">%1$d권</string>
+    <string name="library_folder_summary_with_subfolders">폴더 %1$d개 · %2$d권</string>
     <string name="settings_library_cache_title">라이브러리 캐시 허용</string>
     <string name="settings_library_cache_desc">폴더 스캔 결과와 표지 썸네일을 캐시해 앱 실행 시 목록 로딩을 빠르게 합니다.</string>
     <string name="settings_cache_library">라이브러리 스캔 캐시 (%1$d개)</string>

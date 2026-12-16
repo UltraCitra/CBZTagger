@@ -33,6 +33,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoFixHigh
@@ -43,6 +45,7 @@ import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.SelectAll
@@ -90,6 +93,8 @@ import androidx.compose.ui.unit.dp
 import com.cbztagger.app.R
 import com.cbztagger.app.core.BatchTagPatch
 import com.cbztagger.app.core.FileRenamer
+import com.cbztagger.app.core.LibraryFolderNode
+import com.cbztagger.app.core.LibraryFolderTree
 import com.cbztagger.app.core.ZipCompressionOption
 import com.cbztagger.app.data.CbzDocumentItem
 import com.cbztagger.app.ui.MainUiState
@@ -112,6 +117,18 @@ import com.cbztagger.app.ui.theme.LocalEInkMode
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
+private sealed interface LibraryListEntry {
+    val stableKey: String
+
+    data class Folder(val node: LibraryFolderNode) : LibraryListEntry {
+        override val stableKey: String get() = "folder:${node.fullPath}"
+    }
+
+    data class Book(val item: CbzDocumentItem) : LibraryListEntry {
+        override val stableKey: String get() = "book:${item.uri}"
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
@@ -119,6 +136,8 @@ fun LibraryScreen(
     listState: LazyListState = rememberLazyListState(),
     eInkPage: Int = 0,
     onEInkPageChange: (Int) -> Unit = {},
+    onOpenSubfolder: (String) -> Unit = {},
+    onNavigateUp: () -> Unit = {},
     getCachedThumbnail: (Uri, String?) -> Bitmap?,
     onLoadThumbnail: suspend (Uri, String) -> Bitmap?,
     onPickFolder: () -> Unit,
@@ -127,7 +146,7 @@ fun LibraryScreen(
     onOpenSettings: () -> Unit,
     onOpenEditor: (CbzDocumentItem) -> Unit,
     onToggleSelect: (Uri) -> Unit,
-    onSelectAll: () -> Unit,
+    onSelectAll: (List<Uri>) -> Unit,
     onClearSelection: () -> Unit,
     onBatchDeleteFiles: () -> Unit,
     onBatchRecompress: (Int) -> Unit,
@@ -142,6 +161,33 @@ fun LibraryScreen(
     var showBatchRename by remember { mutableStateOf(false) }
     var showEInkBatchActions by remember { mutableStateOf(false) }
     val isEInk = LocalEInkMode.current
+    val isFlat = state.settings.flattenLibraryList
+    val folderView = remember(state.items, state.currentLibraryFolder, isFlat) {
+        if (isFlat) {
+            null
+        } else {
+            LibraryFolderTree.buildView(
+                items = state.items,
+                currentPath = state.currentLibraryFolder,
+                folderSelector = { it.relativeFolder },
+            )
+        }
+    }
+    val displayEntries = remember(state.items, folderView, isFlat) {
+        if (isFlat || folderView == null) {
+            state.items.map { LibraryListEntry.Book(it) }
+        } else {
+            folderView.folders.map { LibraryListEntry.Folder(it) } +
+                folderView.files.map { LibraryListEntry.Book(it) }
+        }
+    }
+    val selectableUris = remember(state.items, folderView, isFlat) {
+        if (isFlat || folderView == null) {
+            state.items.map { it.uri }
+        } else {
+            folderView.files.map { it.uri }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -181,7 +227,7 @@ fun LibraryScreen(
                                 )
                             }
                         }
-                        IconButton(onClick = onSelectAll) {
+                        IconButton(onClick = { onSelectAll(selectableUris) }) {
                             Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.action_select_all))
                         }
                     },
@@ -270,37 +316,56 @@ fun LibraryScreen(
             val density = LocalDensity.current
             var fastScrollIndicator by remember { mutableStateOf<FastScrollIndicator?>(null) }
             var listContainerHeightPx by remember { mutableIntStateOf(0) }
-            var measuredCardHeightPx by remember(state.settings.showLibraryThumbnails) { mutableIntStateOf(0) }
-            val canScrollList by remember(listState, state.items.size) {
+            var measuredFolderHeightPx by remember { mutableIntStateOf(0) }
+            var measuredBookHeightPx by remember(state.settings.showLibraryThumbnails) { mutableIntStateOf(0) }
+            val canScrollList by remember(listState, displayEntries.size) {
                 derivedStateOf {
-                    state.items.size > 1 && (listState.canScrollForward || listState.canScrollBackward)
+                    displayEntries.size > 1 && (listState.canScrollForward || listState.canScrollBackward)
                 }
             }
 
             val verticalPaddingPx = with(density) { 24.dp.toPx() }
             val itemSpacingPx = with(density) { 8.dp.toPx() }
-            val estimatedCardPx = with(density) {
-                (if (state.settings.showLibraryThumbnails) 108f else 82f).dp.toPx()
+            val estimatedFolderPx = with(density) { 68.dp.toPx() }
+            val estimatedBookPx = with(density) {
+                (if (state.settings.showLibraryThumbnails) 100f else 74f).dp.toPx()
             }
-            val effectiveCardPx = if (measuredCardHeightPx > 0) {
-                measuredCardHeightPx + itemSpacingPx
-            } else {
-                estimatedCardPx
+            val effectiveFolderPx = if (measuredFolderHeightPx > 0) measuredFolderHeightPx.toFloat() else estimatedFolderPx
+            val effectiveBookPx = if (measuredBookHeightPx > 0) measuredBookHeightPx.toFloat() else estimatedBookPx
+
+            val eInkPages = remember(
+                isEInk,
+                displayEntries,
+                listContainerHeightPx,
+                effectiveFolderPx,
+                effectiveBookPx,
+                verticalPaddingPx,
+                itemSpacingPx,
+            ) {
+                if (!isEInk) {
+                    listOf(displayEntries)
+                } else if (listContainerHeightPx <= 0) {
+                    displayEntries.chunked(6).ifEmpty { listOf(emptyList()) }
+                } else {
+                    val usablePx = (listContainerHeightPx - verticalPaddingPx).coerceAtLeast(1f)
+                    LibraryFolderTree.paginateByHeight(
+                        items = displayEntries,
+                        availableHeightPx = usablePx,
+                        spacingPx = itemSpacingPx,
+                    ) { entry ->
+                        when (entry) {
+                            is LibraryListEntry.Folder -> effectiveFolderPx
+                            is LibraryListEntry.Book -> effectiveBookPx
+                        }
+                    }
+                }
             }
-            val itemsPerPage = if (isEInk && listContainerHeightPx > 0) {
-                val usablePx = (listContainerHeightPx - verticalPaddingPx + itemSpacingPx).coerceAtLeast(1f)
-                (usablePx / effectiveCardPx).toInt().coerceAtLeast(3)
-            } else {
-                6
-            }
-            val totalPages = ((state.items.size + itemsPerPage - 1) / itemsPerPage).coerceAtLeast(1)
+            val totalPages = eInkPages.size.coerceAtLeast(1)
             val safeEInkPage = eInkPage.coerceIn(0, totalPages - 1)
-            val visibleItems = if (isEInk) {
-                val start = safeEInkPage * itemsPerPage
-                val end = minOf(start + itemsPerPage, state.items.size)
-                if (start < end) state.items.subList(start, end) else emptyList()
+            val visibleEntries = if (isEInk) {
+                eInkPages[safeEInkPage]
             } else {
-                state.items
+                displayEntries
             }
 
             Column(
@@ -308,6 +373,13 @@ fun LibraryScreen(
                     .fillMaxSize()
                     .padding(padding),
             ) {
+                if (!isFlat && folderView != null && folderView.currentPath.isNotEmpty()) {
+                    FolderBreadcrumbBar(
+                        breadcrumbs = folderView.breadcrumbs,
+                        onNavigateUp = onNavigateUp,
+                        onSelectPath = onOpenSubfolder,
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -334,40 +406,61 @@ fun LibraryScreen(
                             ),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            items(visibleItems, key = { it.uri.toString() }) { item ->
+                            items(visibleEntries, key = { it.stableKey }) { entry ->
                                 Box(
                                     modifier = if (isEInk) {
                                         Modifier.onSizeChanged { size ->
-                                            if (size.height > measuredCardHeightPx) {
-                                                measuredCardHeightPx = size.height
+                                            when (entry) {
+                                                is LibraryListEntry.Folder -> {
+                                                    if (size.height > measuredFolderHeightPx) {
+                                                        measuredFolderHeightPx = size.height
+                                                    }
+                                                }
+                                                is LibraryListEntry.Book -> {
+                                                    if (size.height > measuredBookHeightPx) {
+                                                        measuredBookHeightPx = size.height
+                                                    }
+                                                }
                                             }
                                         }
                                     } else {
                                         Modifier
                                     },
                                 ) {
-                                    CbzItemCard(
-                                        item = item,
-                                        showThumbnail = state.settings.showLibraryThumbnails,
-                                        getCachedThumbnail = getCachedThumbnail,
-                                        onLoadThumbnail = onLoadThumbnail,
-                                        selected = item.uri in state.selectedUris,
-                                        onClick = {
-                                            if (state.isSelectionMode) {
-                                                onToggleSelect(item.uri)
-                                            } else {
-                                                onOpenEditor(item)
-                                            }
-                                        },
-                                        onLongClick = { onToggleSelect(item.uri) },
-                                    )
+                                    when (entry) {
+                                        is LibraryListEntry.Folder -> {
+                                            FolderItemCard(
+                                                folder = entry.node,
+                                                enabled = !state.isSelectionMode,
+                                                onClick = { onOpenSubfolder(entry.node.fullPath) },
+                                            )
+                                        }
+                                        is LibraryListEntry.Book -> {
+                                            val item = entry.item
+                                            CbzItemCard(
+                                                item = item,
+                                                showThumbnail = state.settings.showLibraryThumbnails,
+                                                getCachedThumbnail = getCachedThumbnail,
+                                                onLoadThumbnail = onLoadThumbnail,
+                                                selected = item.uri in state.selectedUris,
+                                                onClick = {
+                                                    if (state.isSelectionMode) {
+                                                        onToggleSelect(item.uri)
+                                                    } else {
+                                                        onOpenEditor(item)
+                                                    }
+                                                },
+                                                onLongClick = { onToggleSelect(item.uri) },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                         if (!isEInk) {
                             LazyListFastScrollbar(
                                 listState = listState,
-                                totalItems = state.items.size,
+                                totalItems = displayEntries.size,
                                 onIndicatorChange = { fastScrollIndicator = it },
                                 modifier = Modifier.fillMaxHeight(),
                             )
@@ -643,6 +736,176 @@ private fun EmptyLibraryView(
             Icon(Icons.Default.LibraryAdd, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.library_btn_import_external))
+        }
+    }
+}
+
+@Composable
+private fun FolderBreadcrumbBar(
+    breadcrumbs: List<Pair<String, String>>,
+    onNavigateUp: () -> Unit,
+    onSelectPath: (String) -> Unit,
+) {
+    val isEInk = LocalEInkMode.current
+    val scrollState = rememberScrollState()
+    LaunchedEffect(breadcrumbs) {
+        scrollState.scrollTo(scrollState.maxValue)
+    }
+    Surface(
+        color = if (isEInk) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onNavigateUp,
+                    border = if (isEInk) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.height(34.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.library_folder_up),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.library_folder_up),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(scrollState),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.library_folder_root),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clickable { onSelectPath("") }
+                            .padding(horizontal = 2.dp, vertical = 4.dp),
+                    )
+                    breadcrumbs.forEachIndexed { idx, (path, label) ->
+                        val isLast = idx == breadcrumbs.lastIndex
+                        Text(
+                            text = "/",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (isLast) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isLast) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                            maxLines = 1,
+                            modifier = Modifier
+                                .then(
+                                    if (!isLast) Modifier.clickable { onSelectPath(path) } else Modifier,
+                                )
+                                .padding(horizontal = 2.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = if (isEInk) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FolderItemCard(
+    folder: LibraryFolderNode,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val isEInk = LocalEInkMode.current
+    val containerColor = if (isEInk) {
+        MaterialTheme.colorScheme.surface
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = eInkCardBorder(isEInk),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        if (isEInk) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Folder,
+                    contentDescription = null,
+                    tint = if (isEInk) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = folder.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                val summary = if (folder.subfolderCount > 0) {
+                    stringResource(
+                        R.string.library_folder_summary_with_subfolders,
+                        folder.subfolderCount,
+                        folder.bookCount,
+                    )
+                } else {
+                    stringResource(R.string.library_folder_book_count, folder.bookCount)
+                }
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

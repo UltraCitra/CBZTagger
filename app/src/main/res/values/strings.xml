@@ -243,6 +243,12 @@
     <string name="settings_pages_title">Lists &amp; Preview</string>
     <string name="settings_library_thumbnails_title">Show covers in library list</string>
     <string name="settings_library_thumbnails_desc">Displays cover thumbnails in the main list.</string>
+    <string name="settings_flatten_library_title">Show all books in one list</string>
+    <string name="settings_flatten_library_desc">Lists all CBZ files together without folder grouping. Turn off to browse by folder structure.</string>
+    <string name="library_folder_up">Up</string>
+    <string name="library_folder_root">Root</string>
+    <string name="library_folder_book_count">%1$d books</string>
+    <string name="library_folder_summary_with_subfolders">%1$d folders · %2$d books</string>
     <string name="settings_library_cache_title">Allow library cache</string>
     <string name="settings_library_cache_desc">Caches folder scan results and cover thumbnails to speed up library loading on startup.</string>
     <string name="settings_cache_library">Library scan cache (%1$d)</string>

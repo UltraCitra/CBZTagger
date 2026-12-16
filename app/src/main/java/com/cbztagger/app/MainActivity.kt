@@ -61,6 +61,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.cbztagger.app.data.AppIconHelper
 import com.cbztagger.app.data.AppLocaleHelper
 import com.cbztagger.app.data.AppTheme
@@ -239,6 +241,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val libraryListState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
     var eInkLibraryPage by rememberSaveable { mutableIntStateOf(0) }
     var showExitConfirm by remember { mutableStateOf(false) }
     var showUnsavedExitConfirm by remember { mutableStateOf(false) }
@@ -265,6 +268,12 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
             }
             state.isSelectionMode -> {
                 viewModel.clearSelection()
+            }
+            !state.settings.flattenLibraryList && state.currentLibraryFolder.isNotEmpty() -> {
+                if (viewModel.navigateLibraryUp()) {
+                    eInkLibraryPage = 0
+                    coroutineScope.launch { libraryListState.scrollToItem(0) }
+                }
             }
             else -> {
                 showExitConfirm = true
@@ -392,6 +401,17 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                     listState = libraryListState,
                     eInkPage = eInkLibraryPage,
                     onEInkPageChange = { eInkLibraryPage = it },
+                    onOpenSubfolder = { path ->
+                        viewModel.openLibrarySubfolder(path)
+                        eInkLibraryPage = 0
+                        coroutineScope.launch { libraryListState.scrollToItem(0) }
+                    },
+                    onNavigateUp = {
+                        if (viewModel.navigateLibraryUp()) {
+                            eInkLibraryPage = 0
+                            coroutineScope.launch { libraryListState.scrollToItem(0) }
+                        }
+                    },
                     getCachedThumbnail = { uri, entry -> viewModel.getCachedCoverThumbnail(uri, entry) },
                     onLoadThumbnail = { uri, entry -> viewModel.loadCoverThumbnail(uri, entry) },
                     onPickFolder = { folderPicker.launch(null) },
@@ -416,7 +436,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                     onOpenSettings = { viewModel.navigateTo(ActiveScreen.SETTINGS) },
                     onOpenEditor = { viewModel.openEditor(it) },
                     onToggleSelect = { viewModel.toggleSelection(it) },
-                    onSelectAll = { viewModel.selectAll() },
+                    onSelectAll = { uris -> viewModel.selectAll(uris) },
                     onClearSelection = { viewModel.clearSelection() },
                     onBatchDeleteFiles = { viewModel.batchDeleteSelectedFiles() },
                     onBatchRecompress = { viewModel.batchRecompress(it) },

@@ -32,6 +32,7 @@ data class AppSettings(
     val sequentialRenameOnExternalImport: Boolean = false,
     val deleteExternalSourceAfterImport: Boolean = false,
     val showLibraryThumbnails: Boolean = true,
+    val flattenLibraryList: Boolean = false,
     val allowLibraryCache: Boolean = true,
     val showPageListThumbnails: Boolean = true,
     val previewFollowMangaDirection: Boolean = false,
@@ -63,6 +64,7 @@ class AppPreferences(context: Context) {
             sequentialRenameOnExternalImport = prefs.getBoolean(KEY_SEQUENTIAL_RENAME_EXTERNAL_IMPORT, false),
             deleteExternalSourceAfterImport = prefs.getBoolean(KEY_DELETE_EXTERNAL_SOURCE, false),
             showLibraryThumbnails = prefs.getBoolean(KEY_SHOW_LIBRARY_THUMBNAILS, true),
+            flattenLibraryList = prefs.getBoolean(KEY_FLATTEN_LIBRARY_LIST, false),
             allowLibraryCache = prefs.getBoolean(KEY_ALLOW_LIBRARY_CACHE, true),
             showPageListThumbnails = prefs.getBoolean(KEY_SHOW_PAGE_LIST_THUMBNAILS, true),
             previewFollowMangaDirection = prefs.getBoolean(KEY_PREVIEW_FOLLOW_MANGA_DIR, false),
@@ -95,6 +97,7 @@ class AppPreferences(context: Context) {
             .putBoolean(KEY_SEQUENTIAL_RENAME_EXTERNAL_IMPORT, settings.sequentialRenameOnExternalImport)
             .putBoolean(KEY_DELETE_EXTERNAL_SOURCE, settings.deleteExternalSourceAfterImport)
             .putBoolean(KEY_SHOW_LIBRARY_THUMBNAILS, settings.showLibraryThumbnails)
+            .putBoolean(KEY_FLATTEN_LIBRARY_LIST, settings.flattenLibraryList)
             .putBoolean(KEY_ALLOW_LIBRARY_CACHE, settings.allowLibraryCache)
             .putBoolean(KEY_SHOW_PAGE_LIST_THUMBNAILS, settings.showPageListThumbnails)
             .putBoolean(KEY_PREVIEW_FOLLOW_MANGA_DIR, settings.previewFollowMangaDirection)
@@ -122,6 +125,7 @@ class AppPreferences(context: Context) {
         private const val KEY_SEQUENTIAL_RENAME_EXTERNAL_IMPORT = "sequential_rename_external_import"
         private const val KEY_DELETE_EXTERNAL_SOURCE = "delete_external_source_after_import"
         private const val KEY_SHOW_LIBRARY_THUMBNAILS = "show_library_thumbnails"
+        private const val KEY_FLATTEN_LIBRARY_LIST = "flatten_library_list"
         private const val KEY_ALLOW_LIBRARY_CACHE = "allow_library_cache"
         private const val KEY_SHOW_PAGE_LIST_THUMBNAILS = "show_page_list_thumbnails"
         private const val KEY_PREVIEW_FOLLOW_MANGA_DIR = "preview_follow_manga_direction"

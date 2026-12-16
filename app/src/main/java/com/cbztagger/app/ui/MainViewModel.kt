@@ -14,6 +14,7 @@ import com.cbztagger.app.core.ComicInfo
 import com.cbztagger.app.core.ExternalFolderImporter
 import com.cbztagger.app.core.FileRenamer
 import com.cbztagger.app.core.FilenameParser
+import com.cbztagger.app.core.LibraryFolderTree
 import com.cbztagger.app.data.AppLanguage
 import com.cbztagger.app.data.AppLocaleHelper
 import com.cbztagger.app.data.AppPreferences
@@ -93,6 +94,7 @@ data class MainUiState(
     val settings: AppSettings = AppSettings(),
     val cacheStats: CacheStorageStats = CacheStorageStats(),
     val currentFolderName: String? = null,
+    val currentLibraryFolder: String = "",
     val items: List<CbzDocumentItem> = emptyList(),
     val selectedUris: Set<Uri> = emptySet(),
     val editor: EditorState? = null,
@@ -333,6 +335,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { state ->
             state.copy(
                 settings = normalized,
+                currentLibraryFolder = if (normalized.flattenLibraryList) "" else state.currentLibraryFolder,
                 editor = state.editor?.copy(compressionLevel = normalized.zipCompressionLevel),
             )
         }
@@ -372,6 +375,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     progress = ProgressState(str(R.string.progress_scanning_folder)),
+                    currentLibraryFolder = "",
                     selectedUris = emptySet(),
                 )
             }
@@ -477,9 +481,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun selectAll() {
+    fun openLibrarySubfolder(path: String) {
+        val normalized = LibraryFolderTree.normalizePath(path)
         _uiState.update { state ->
-            state.copy(selectedUris = state.items.map { it.uri }.toSet())
+            state.copy(
+                currentLibraryFolder = normalized,
+                selectedUris = emptySet(),
+            )
+        }
+    }
+
+    fun navigateLibraryUp(): Boolean {
+        val current = _uiState.value.currentLibraryFolder
+        if (_uiState.value.settings.flattenLibraryList || current.isEmpty()) return false
+        val parent = LibraryFolderTree.parentPath(current)
+        _uiState.update { state ->
+            state.copy(
+                currentLibraryFolder = parent,
+                selectedUris = emptySet(),
+            )
+        }
+        return true
+    }
+
+    fun selectAll(uris: Collection<Uri>? = null) {
+        _uiState.update { state ->
+            val target = uris?.toSet() ?: state.items.map { it.uri }.toSet()
+            state.copy(selectedUris = target)
         }
     }
 
