@@ -8,6 +8,7 @@ app/build/
 .idea/
 *.iml
 local.properties
+.debug-build-number
 
 # Release signing secrets & outputs
 *.jks

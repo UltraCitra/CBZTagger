@@ -13,6 +13,11 @@ val keystoreProps = Properties().apply {
     }
 }
 
+val debugBuildNumber = (project.findProperty("debugBuildNumber") as String?)
+    ?.toIntOrNull()
+    ?.takeIf { it > 0 }
+    ?: 0
+
 android {
     namespace = "com.cbztagger.app"
     compileSdk = 35
@@ -55,6 +60,9 @@ android {
         }
         debug {
             applicationIdSuffix = ".debug"
+            if (debugBuildNumber > 0) {
+                versionNameSuffix = ".$debugBuildNumber"
+            }
         }
     }
 
@@ -74,6 +82,18 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+if (debugBuildNumber > 0) {
+    val baseVersionCode = android.defaultConfig.versionCode ?: 1
+    val debugVersionCode = baseVersionCode * 1000 + debugBuildNumber
+    androidComponents {
+        onVariants(selector().withBuildType("debug")) { variant ->
+            variant.outputs.forEach { output ->
+                output.versionCode.set(debugVersionCode)
+            }
         }
     }
 }
@@ -111,9 +131,15 @@ val distDir = rootProject.layout.projectDirectory.dir("dist")
 
 fun registerExportApkTask(taskName: String, buildType: String) =
     tasks.register(taskName, Copy::class) {
-        val targetFileName = "${apkAppName}_${apkVersionName}_${buildType}.apk"
+        val effectiveVersionName = if (buildType == "debug" && debugBuildNumber > 0) {
+            "${apkVersionName}.${debugBuildNumber}"
+        } else {
+            apkVersionName
+        }
+        val targetFileName = "${apkAppName}_${effectiveVersionName}_${buildType}.apk"
         val appPrefix = "${apkAppName}_"
-        val currentVersionPrefix = "${apkAppName}_${apkVersionName}_"
+        val buildTypeSuffix = "_${buildType}.apk"
+        val keepReleaseName = "${apkAppName}_${apkVersionName}_release.apk"
         val destDir = distDir.asFile
 
         outputs.upToDateWhen { false }
@@ -126,7 +152,10 @@ fun registerExportApkTask(taskName: String, buildType: String) =
                     file.isFile &&
                         file.extension.equals("apk", ignoreCase = true) &&
                         file.name.startsWith(appPrefix) &&
-                        (!file.name.startsWith(currentVersionPrefix) || file.name == targetFileName)
+                        (
+                            file.name.endsWith(buildTypeSuffix, ignoreCase = true) ||
+                                (buildType == "release" && file.name != keepReleaseName)
+                        )
                 }
                 ?.forEach { it.delete() }
         }
