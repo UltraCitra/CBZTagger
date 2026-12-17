@@ -11,8 +11,6 @@
 **CBZTagger** is an offline Android app for editing **CBZ comic metadata (`ComicInfo.xml`)** and managing **ZIP compression**.
 
 > [!NOTE]
-> **AI-Assisted Development Notice**  
-> This project was built and documented in collaboration with generative AI.  
 > Backing up original `.cbz` files is recommended before batch editing, recompressing, or renaming large collections.
 
 ---
@@ -29,29 +27,27 @@ Download the latest APK from [GitHub Releases](https://github.com/UltraCitra/CBZ
 ## Key Features
 
 ### 1. Offline & Local-Only
-- Works completely offline on local storage with no `INTERNET` permission.
-- Opens folders, subfolders, and individual `.cbz` files while preserving any custom XML tags already present.
+- Works completely offline on local storage without internet access.
+- Opens folders, subfolders, and individual `.cbz` files while preserving existing tag data without loss.
 
 ### 2. Metadata Editing & Page Management
-- Edit series, issue and volume numbers, title, publisher, release date, genre, reading direction, summary, notes, and author credits.
+- Edit series, issue/volume numbers, authors, summary, and other core comic metadata.
 - Auto-extract metadata from English and Korean filenames, and fill series-based titles in one tap.
-- Assign cover, story, double-page, and other page types individually or in batches with range selection.
-- Add, edit, or bulk-manage page bookmarks.
+- Assign cover, story, double-page, and other page types individually or across page ranges, and manage page bookmarks.
 
 ### 3. ZIP Compression & Batch Tools
 - **Keep Original** updates `ComicInfo.xml` quickly without recompressing images, and **Compress** supports levels 0–9.
-- Incompressible image formats are compressed only when smaller, with a setting to skip them.
-- Supports **Batch Compress**, **Batch Edit Tags**, **Batch Parse Filenames**, **Batch Rename**, and **Batch Delete** in the library.
+- Automatically optimizes image compression so files do not grow larger.
+- Supports **Batch Compress**, **Batch Edit Tags**, **Batch Extract from Filenames**, **Batch Rename**, and **Batch Delete** in the library.
 
 ### 4. Import External Image Folders
-- Packs external image folders and nested subfolders into a single `.cbz` archive while preserving the internal folder structure.
-- Keeps original filenames in natural order by default, with optional sequential renumbering and optional deletion of source folders after import.
-- Automatically places `ComicInfo.xml` at the CBZ root. If multiple exist across subfolders, the most recently modified one is promoted to root and the rest are preserved as `.bak`.
+- Packs external image folders and nested subfolders into a single `.cbz` archive while preserving folder structure.
+- Supports keeping original filenames, sequential renumbering, and removing source folders after import.
 
 ### 5. E-Ink Mode & Library Cache
 - Dedicated **E-Ink Mode** with high-contrast Light/Dark themes and a minimal, flicker-free UI.
 - Replaces scrolling with page-by-page navigation supporting swipe, direct page jump, volume keys, page keys, and directional keys.
-- **Library Cache** speeds up startup loading, with on/off control, cache size inspection, and one-tap clearing in Settings.
+- **Library Cache** speeds up library loading on startup.
 
 ---
 
@@ -85,4 +81,5 @@ Download the latest APK from [GitHub Releases](https://github.com/UltraCitra/CBZ
 
 ## License
 
-This project is licensed under the **MIT License**. See [LICENSE](./LICENSE) for details.
+This project is licensed under the **MIT License**. See [LICENSE](./LICENSE) for details.  
+Built and documented in collaboration with generative AI.
