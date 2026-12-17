@@ -24,6 +24,16 @@
 
 ---
 
+## 스크린샷
+
+| 라이브러리 | 라이브러리 (E-Ink) | 편집기 | 편집기 (E-Ink) |
+| :---: | :---: | :---: | :---: |
+| <img src=".github/assets/screenshot-library-light.jpg" width="190" alt="라이브러리" /> | <img src=".github/assets/screenshot-library-eink.jpg" width="190" alt="라이브러리 (E-Ink)" /> | <img src=".github/assets/screenshot-editor-light.jpg" width="190" alt="편집기" /> | <img src=".github/assets/screenshot-editor-eink.jpg" width="190" alt="편집기 (E-Ink)" /> |
+
+<sub>스크린샷 샘플 만화: David Revoy의 <a href="https://www.peppercarrot.com/">Pepper&amp;Carrot</a> (CC BY 4.0).</sub>
+
+---
+
 ## 주요 기능
 
 ### 1. 완전 오프라인 · 안전한 파일 처리

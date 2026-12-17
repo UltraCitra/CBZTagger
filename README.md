@@ -24,6 +24,16 @@ Download the latest APK from [GitHub Releases](https://github.com/UltraCitra/CBZ
 
 ---
 
+## Screenshots
+
+| Library | Library (E-Ink) | Editor | Editor (E-Ink) |
+| :---: | :---: | :---: | :---: |
+| <img src=".github/assets/screenshot-library-light.jpg" width="190" alt="Library" /> | <img src=".github/assets/screenshot-library-eink.jpg" width="190" alt="Library (E-Ink)" /> | <img src=".github/assets/screenshot-editor-light.jpg" width="190" alt="Editor" /> | <img src=".github/assets/screenshot-editor-eink.jpg" width="190" alt="Editor (E-Ink)" /> |
+
+<sub>Sample comic shown in screenshots: <a href="https://www.peppercarrot.com/">Pepper&amp;Carrot</a> by David Revoy (CC BY 4.0).</sub>
+
+---
+
 ## Key Features
 
 ### 1. Offline & Local-Only
