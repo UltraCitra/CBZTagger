@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,17 +62,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.cbztagger.app.R
 import com.cbztagger.app.core.ComicInfo
 import com.cbztagger.app.core.PageInfo
 import com.cbztagger.app.core.PagePreviewNavigation
 import com.cbztagger.app.core.PageType
 import com.cbztagger.app.ui.components.AppAlertDialog
+import com.cbztagger.app.ui.components.AppTextField
 import com.cbztagger.app.ui.components.DisableDialogWindowAnimationsIfEInk
 import com.cbztagger.app.ui.components.EInkDismissButton
 import com.cbztagger.app.ui.components.EInkHardwarePageTurnHandler
 import com.cbztagger.app.ui.components.eInkPrimaryButtonColors
 import com.cbztagger.app.ui.components.shortLabel
+import com.cbztagger.app.ui.components.stripNewlines
 import com.cbztagger.app.ui.theme.LocalEInkMode
 
 @Composable
@@ -89,14 +92,15 @@ internal fun PageBookmarkDialog(
     val isEInk = LocalEInkMode.current
     AppAlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(stringResource(R.string.pages_bookmark_dialog_title, pageNumber)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                AppTextField(
                     value = bookmarkName,
-                    onValueChange = { bookmarkName = it },
-                    label = { Text(stringResource(R.string.pages_bookmark_name_label)) },
-                    placeholder = { Text(stringResource(R.string.pages_bookmark_name_placeholder)) },
+                    onValueChange = { bookmarkName = stripNewlines(it) },
+                    label = stringResource(R.string.pages_bookmark_name_label),
+                    placeholder = stringResource(R.string.pages_bookmark_name_placeholder),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -144,6 +148,7 @@ internal fun PageImagePreviewDialog(
     initialIndex: Int,
     isRtl: Boolean,
     onLoad: suspend (Uri, String) -> Bitmap?,
+    onUpdateBookmark: (Int, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val isEInk = LocalEInkMode.current
@@ -170,6 +175,7 @@ internal fun PageImagePreviewDialog(
     var displayedBitmap by remember(uri) { mutableStateOf<Bitmap?>(null) }
     var loading by remember(uri) { mutableStateOf(true) }
     var loadFailed by remember(uri) { mutableStateOf(false) }
+    var showBookmarkDialog by remember { mutableStateOf(false) }
 
     val leftTarget = PagePreviewNavigation.leftArrowTargetIndex(currentIndex, pageNames.size, isRtl)
     val rightTarget = PagePreviewNavigation.rightArrowTargetIndex(currentIndex, pageNames.size, isRtl)
@@ -184,9 +190,9 @@ internal fun PageImagePreviewDialog(
         loading = false
     }
 
-    BackHandler(onBack = onDismiss)
+    BackHandler(enabled = !showBookmarkDialog, onBack = onDismiss)
     EInkHardwarePageTurnHandler(
-        enabled = pageNames.size > 1,
+        enabled = pageNames.size > 1 && !showBookmarkDialog,
         onPrev = { if (currentIndex > 0) currentIndex -= 1 },
         onNext = { if (currentIndex < pageNames.lastIndex) currentIndex += 1 },
     )
@@ -314,6 +320,11 @@ internal fun PageImagePreviewDialog(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .pointerInput(headerIndex) {
+                                detectTapGestures(
+                                    onLongPress = { showBookmarkDialog = true },
+                                )
+                            }
                             .pointerInput(currentIndex, pageNames.size, isRtl) {
                                 var totalDrag = 0f
                                 detectHorizontalDragGestures(
@@ -369,6 +380,22 @@ internal fun PageImagePreviewDialog(
                 }
             }
         }
+    }
+
+    if (showBookmarkDialog) {
+        PageBookmarkDialog(
+            pageNumber = headerIndex + 1,
+            existingBookmark = bookmarkName,
+            onSave = { newBookmark ->
+                showBookmarkDialog = false
+                onUpdateBookmark(headerIndex, newBookmark.trim())
+            },
+            onDelete = {
+                showBookmarkDialog = false
+                onUpdateBookmark(headerIndex, "")
+            },
+            onDismiss = { showBookmarkDialog = false },
+        )
     }
 }
 

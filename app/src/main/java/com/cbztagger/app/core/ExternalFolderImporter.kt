@@ -31,7 +31,10 @@ data class PlannedComicInfoSelection<T>(
  * - Packs entries using `ZipEntry.STORED` (uncompressed / 보관) for fast import
  */
 object ExternalFolderImporter {
-    private val IMAGE_EXTENSIONS = setOf("webp", "jpg", "jpeg", "png", "gif", "bmp")
+    private val IMAGE_EXTENSIONS = setOf(
+        "webp", "jpg", "jpeg", "png", "gif", "bmp",
+        "avif", "heic", "heif", "jxl", "jp2", "j2k",
+    )
 
     // Android ICU-safe regex
     private val ILLEGAL_FILENAME_CHARS = Regex("""[\\/:*?"<>|]""")

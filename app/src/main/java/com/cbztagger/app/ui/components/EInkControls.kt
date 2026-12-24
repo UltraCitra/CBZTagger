@@ -1,10 +1,18 @@
 package com.cbztagger.app.ui.components
 
+import android.view.KeyEvent
+import android.view.Window
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,10 +21,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -27,6 +37,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -35,6 +46,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,15 +62,22 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -313,8 +332,36 @@ class EInkPageTurnDispatcher {
 
 val LocalEInkPageTurnDispatcher = staticCompositionLocalOf<EInkPageTurnDispatcher?> { null }
 
+internal fun handleEInkPageTurnKeyEvent(
+    event: KeyEvent,
+    isAcceptingText: Boolean,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+): Boolean {
+    val isDpad = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+        event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+        event.keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+        event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+    val isPrevKey = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
+        event.keyCode == KeyEvent.KEYCODE_PAGE_UP ||
+        event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+        event.keyCode == KeyEvent.KEYCODE_DPAD_UP
+    val isNextKey = event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
+        event.keyCode == KeyEvent.KEYCODE_PAGE_DOWN ||
+        event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+        event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+    if (!isPrevKey && !isNextKey) return false
+    if (isDpad && isAcceptingText) return false
+    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+        if (isPrevKey) onPrev() else onNext()
+    }
+    return true
+}
+
 /**
  * Registers hardware page-turn callbacks while [enabled] is true and this composable is in composition.
+ * Works both in the main Activity window (via [LocalEInkPageTurnDispatcher]) and inside Compose
+ * Dialog / AppAlertDialog windows (by wrapping the dialog window's [Window.Callback]).
  */
 @Composable
 fun EInkHardwarePageTurnHandler(
@@ -322,9 +369,52 @@ fun EInkHardwarePageTurnHandler(
     onPrev: () -> Unit,
     onNext: () -> Unit,
 ) {
-    val dispatcher = LocalEInkPageTurnDispatcher.current ?: return
     val currentPrev by rememberUpdatedState(onPrev)
     val currentNext by rememberUpdatedState(onNext)
+    val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+
+    if (dialogWindow != null) {
+        val context = LocalContext.current
+        DisposableEffect(dialogWindow, enabled) {
+            if (!enabled) {
+                onDispose { }
+            } else {
+                val original = dialogWindow.callback
+                if (original == null) {
+                    onDispose { }
+                } else {
+                    val wrapped = object : Window.Callback by original {
+                        override fun dispatchKeyEvent(event: KeyEvent?): Boolean {
+                            if (event != null) {
+                                val isAcceptingText = context
+                                    .getSystemService(InputMethodManager::class.java)
+                                    ?.isAcceptingText == true
+                                if (handleEInkPageTurnKeyEvent(
+                                        event = event,
+                                        isAcceptingText = isAcceptingText,
+                                        onPrev = { currentPrev() },
+                                        onNext = { currentNext() },
+                                    )
+                                ) {
+                                    return true
+                                }
+                            }
+                            return original.dispatchKeyEvent(event)
+                        }
+                    }
+                    dialogWindow.callback = wrapped
+                    onDispose {
+                        if (dialogWindow.callback === wrapped) {
+                            dialogWindow.callback = original
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    val dispatcher = LocalEInkPageTurnDispatcher.current ?: return
     DisposableEffect(dispatcher, enabled) {
         if (!enabled) {
             onDispose { }
@@ -500,10 +590,10 @@ fun EInkPagerBar(
             onDismissRequest = { showJumpDialog = false },
             title = { Text(stringResource(R.string.eink_pager_jump_title)) },
             text = {
-                OutlinedTextField(
+                AppTextField(
                     value = jumpInput,
                     onValueChange = { raw -> jumpInput = raw.filter { it.isDigit() } },
-                    label = { Text(stringResource(R.string.eink_pager_jump_hint, safeTotal)) },
+                    label = stringResource(R.string.eink_pager_jump_hint, safeTotal),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
@@ -530,5 +620,393 @@ fun EInkPagerBar(
                 )
             },
         )
+    }
+}
+
+/**
+ * E-Ink aware text input field.
+ * In normal mode, renders Material 3 [OutlinedTextField].
+ * In E-Ink mode, renders a static label above a fixed-height [BasicTextField] box
+ * so tapping/focusing never triggers floating-label or border animations.
+ */
+@Composable
+fun AppTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    placeholder: String? = null,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    isError: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    trailingIcon: @Composable (() -> Unit)? = null,
+) {
+    val isEInk = LocalEInkMode.current
+    if (!isEInk) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = label?.let {
+                {
+                    Text(
+                        text = it,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            placeholder = placeholder?.let {
+                {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        maxLines = if (singleLine) 1 else maxLines,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            singleLine = singleLine,
+            minLines = minLines,
+            maxLines = maxLines,
+            isError = isError,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            trailingIcon = trailingIcon,
+            modifier = modifier,
+        )
+    } else {
+        var isFocused by remember { mutableStateOf(false) }
+        val borderColor = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+        val borderWidth = if (isFocused || isError) 2.dp else 1.dp
+        val isSingleBox = singleLine && minLines <= 1
+        Column(modifier = modifier) {
+            if (label != null) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 2.dp),
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(borderWidth, borderColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (isSingleBox) {
+                            Modifier.height(44.dp)
+                        } else {
+                            Modifier.heightIn(min = (22 * minLines + 20).dp)
+                        },
+                    ),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 10.dp,
+                            end = if (trailingIcon != null) 4.dp else 10.dp,
+                            top = if (isSingleBox) 0.dp else 10.dp,
+                            bottom = if (isSingleBox) 0.dp else 10.dp,
+                        ),
+                    verticalAlignment = if (isSingleBox) Alignment.CenterVertically else Alignment.Top,
+                ) {
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = if (isSingleBox) Alignment.CenterStart else Alignment.TopStart,
+                    ) {
+                        if (value.isEmpty() && placeholder != null) {
+                            Text(
+                                text = placeholder,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                maxLines = if (singleLine) 1 else maxLines,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = value,
+                            onValueChange = onValueChange,
+                            singleLine = singleLine,
+                            minLines = minLines,
+                            maxLines = maxLines,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            keyboardOptions = keyboardOptions,
+                            keyboardActions = keyboardActions,
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { isFocused = it.isFocused },
+                        )
+                    }
+                    if (trailingIcon != null) {
+                        Box(modifier = Modifier.align(Alignment.CenterVertically)) {
+                            trailingIcon()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * [TextFieldValue] overload of [AppTextField] for cursor/selection-aware inputs.
+ */
+@Composable
+fun AppTextField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    placeholder: String? = null,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    isError: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    trailingIcon: @Composable (() -> Unit)? = null,
+) {
+    val isEInk = LocalEInkMode.current
+    if (!isEInk) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = label?.let {
+                {
+                    Text(
+                        text = it,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            placeholder = placeholder?.let {
+                {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        maxLines = if (singleLine) 1 else maxLines,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            singleLine = singleLine,
+            minLines = minLines,
+            maxLines = maxLines,
+            isError = isError,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            trailingIcon = trailingIcon,
+            modifier = modifier,
+        )
+    } else {
+        var isFocused by remember { mutableStateOf(false) }
+        val borderColor = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+        val borderWidth = if (isFocused || isError) 2.dp else 1.dp
+        val isSingleBox = singleLine && minLines <= 1
+        Column(modifier = modifier) {
+            if (label != null) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 2.dp),
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(borderWidth, borderColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (isSingleBox) {
+                            Modifier.height(44.dp)
+                        } else {
+                            Modifier.heightIn(min = (22 * minLines + 20).dp)
+                        },
+                    ),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 10.dp,
+                            end = if (trailingIcon != null) 4.dp else 10.dp,
+                            top = if (isSingleBox) 0.dp else 10.dp,
+                            bottom = if (isSingleBox) 0.dp else 10.dp,
+                        ),
+                    verticalAlignment = if (isSingleBox) Alignment.CenterVertically else Alignment.Top,
+                ) {
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = if (isSingleBox) Alignment.CenterStart else Alignment.TopStart,
+                    ) {
+                        if (value.text.isEmpty() && placeholder != null) {
+                            Text(
+                                text = placeholder,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                maxLines = if (singleLine) 1 else maxLines,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = value,
+                            onValueChange = onValueChange,
+                            singleLine = singleLine,
+                            minLines = minLines,
+                            maxLines = maxLines,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            keyboardOptions = keyboardOptions,
+                            keyboardActions = keyboardActions,
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { isFocused = it.isFocused },
+                        )
+                    }
+                    if (trailingIcon != null) {
+                        Box(modifier = Modifier.align(Alignment.CenterVertically)) {
+                            trailingIcon()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * E-Ink aware toggle switch.
+ * In normal mode, renders Material 3 [Switch].
+ * In E-Ink mode, snaps instantly between ON/OFF states with high-contrast black/white styling
+ * and zero thumb slide, scale, color, or ripple animation.
+ */
+@Composable
+fun AppSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    if (!LocalEInkMode.current) {
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier,
+            enabled = enabled,
+        )
+        return
+    }
+    val trackColor = if (checked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surface
+    val thumbColor = if (checked) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
+    val borderColor = MaterialTheme.colorScheme.outline
+    val interactionSource = remember { MutableInteractionSource() }
+    val toggleModifier = if (onCheckedChange != null) {
+        Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Switch,
+            interactionSource = interactionSource,
+            indication = null,
+            onValueChange = onCheckedChange,
+        )
+    } else {
+        Modifier
+    }
+    Box(
+        modifier = modifier
+            .size(width = 50.dp, height = 28.dp)
+            .alpha(if (enabled) 1f else 0.38f)
+            .then(toggleModifier)
+            .background(trackColor, RoundedCornerShape(14.dp))
+            .border(1.5.dp, borderColor, RoundedCornerShape(14.dp))
+            .padding(horizontal = 3.dp),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .background(thumbColor, CircleShape),
+        )
+    }
+}
+
+/**
+ * E-Ink aware checkbox.
+ * In normal mode, renders Material 3 [Checkbox].
+ * In E-Ink mode, snaps instantly between checked/unchecked states with high-contrast black/white
+ * styling and zero check-draw, color, or ripple animation.
+ */
+@Composable
+fun AppCheckbox(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    if (!LocalEInkMode.current) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier,
+            enabled = enabled,
+        )
+        return
+    }
+    val interactionSource = remember { MutableInteractionSource() }
+    val toggleModifier = if (onCheckedChange != null) {
+        Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Checkbox,
+            interactionSource = interactionSource,
+            indication = null,
+            onValueChange = onCheckedChange,
+        )
+    } else {
+        Modifier
+    }
+    val boxFill = if (checked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surface
+    val borderColor = if (checked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
+    Box(
+        modifier = modifier
+            .size(36.dp)
+            .alpha(if (enabled) 1f else 0.38f)
+            .then(toggleModifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .background(boxFill, RoundedCornerShape(3.dp))
+                .border(1.5.dp, borderColor, RoundedCornerShape(3.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+        }
     }
 }

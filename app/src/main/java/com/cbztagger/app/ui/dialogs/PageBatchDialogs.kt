@@ -33,11 +33,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -56,8 +58,10 @@ import com.cbztagger.app.core.BookmarkRowDraft
 import com.cbztagger.app.core.PageBatchHelper
 import com.cbztagger.app.core.PageInfo
 import com.cbztagger.app.ui.components.AppAlertDialog
+import com.cbztagger.app.ui.components.AppTextField
 import com.cbztagger.app.ui.components.EInkDismissButton
 import com.cbztagger.app.ui.components.eInkPrimaryButtonColors
+import com.cbztagger.app.ui.components.stripNewlines
 import com.cbztagger.app.ui.theme.LocalEInkMode
 import kotlinx.coroutines.launch
 
@@ -93,20 +97,20 @@ fun PageRangeSelectDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedTextField(
+                    AppTextField(
                         value = startText,
                         onValueChange = { startText = it.filter(Char::isDigit).take(5) },
-                        label = { Text(stringResource(R.string.page_range_start)) },
+                        label = stringResource(R.string.page_range_start),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         isError = startText.isNotEmpty() && (startNum == null || startNum !in 1..pageCount),
                         modifier = Modifier.weight(1f),
                     )
                     Text("~", style = MaterialTheme.typography.titleMedium)
-                    OutlinedTextField(
+                    AppTextField(
                         value = endText,
                         onValueChange = { endText = it.filter(Char::isDigit).take(5) },
-                        label = { Text(stringResource(R.string.page_range_end)) },
+                        label = stringResource(R.string.page_range_end),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         isError = endText.isNotEmpty() && (endNum == null || endNum !in 1..pageCount),
@@ -151,29 +155,25 @@ fun BatchBookmarkDialog(
 ) {
     var nextId by remember { mutableLongStateOf(1000L) }
     val rows = remember(pages) {
-        val existing = pages
-            .filter { it.bookmark.isNotBlank() && it.image in 0 until pageCount }
-            .sortedBy { it.image }
-            .mapIndexed { idx, p ->
-                BookmarkRowDraft(
-                    id = idx.toLong(),
-                    pageText = (p.image + 1).toString(),
-                    name = p.bookmark,
-                )
-            }
         mutableStateListOf<BookmarkRowDraft>().apply {
-            if (existing.isNotEmpty()) {
-                addAll(existing)
-            } else {
-                add(BookmarkRowDraft(id = 0L, pageText = "", name = ""))
-            }
+            addAll(PageBatchHelper.buildInitialBookmarkDrafts(pages, pageCount))
         }
     }
 
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var warningToastMessage by remember { mutableStateOf<String?>(null) }
+    var warningToastId by remember { mutableIntStateOf(0) }
 
-    val hasEmptyRow = rows.any { it.pageText.isBlank() || it.name.isBlank() }
+    LaunchedEffect(warningToastId) {
+        if (warningToastId > 0) {
+            kotlinx.coroutines.delay(2500L)
+            warningToastMessage = null
+        }
+    }
+
+    val hasEmptyRow = rows.any { it.pageText.isBlank() }
     val hasInvalidPage = rows.any { row ->
         if (row.pageText.isBlank() && row.name.isBlank()) {
             false
@@ -182,6 +182,16 @@ fun BatchBookmarkDialog(
             n == null || n !in 1..pageCount
         }
     }
+    val duplicatePages = PageBatchHelper.findDuplicateBookmarkPages(rows, pageCount)
+    val duplicatePageSet = duplicatePages.toSet()
+    val autoOrderByRowId = rows
+        .mapNotNull { row ->
+            val n = row.pageText.toIntOrNull()
+            if (n != null && n in 1..pageCount) row.id to n else null
+        }
+        .sortedBy { it.second }
+        .mapIndexed { idx, (rowId, _) -> rowId to (idx + 1) }
+        .toMap()
 
     val isEInk = LocalEInkMode.current
     BackHandler(onBack = onDismiss)
@@ -193,7 +203,7 @@ fun BatchBookmarkDialog(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onDismiss,
+                onClick = {},
             )
             .safeDrawingPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -248,14 +258,15 @@ fun BatchBookmarkDialog(
                             key = { _, row -> row.id },
                         ) { index, row ->
                             val pageNum = row.pageText.toIntOrNull()
-                            val pageError = row.pageText.isNotEmpty() && (pageNum == null || pageNum !in 1..pageCount)
+                            val pageError = (row.pageText.isNotEmpty() && (pageNum == null || pageNum !in 1..pageCount)) ||
+                                (pageNum != null && pageNum in duplicatePageSet)
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                OutlinedTextField(
+                                AppTextField(
                                     value = row.pageText,
                                     onValueChange = { raw ->
                                         val digits = raw.filter(Char::isDigit).take(5)
@@ -263,20 +274,24 @@ fun BatchBookmarkDialog(
                                             rows[index] = rows[index].copy(pageText = digits)
                                         }
                                     },
-                                    placeholder = { Text("p") },
+                                    placeholder = "p",
                                     singleLine = true,
                                     isError = pageError,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.width(68.dp),
                                 )
-                                OutlinedTextField(
+                                val placeholderText = autoOrderByRowId[row.id]
+                                    ?.let { order -> PageBatchHelper.autoBookmarkName(order) }
+                                    ?: stringResource(R.string.pages_bookmark_name_label)
+                                AppTextField(
                                     value = row.name,
                                     onValueChange = { text ->
+                                        val cleaned = stripNewlines(text)
                                         if (index in rows.indices && rows[index].id == row.id) {
-                                            rows[index] = rows[index].copy(name = text)
+                                            rows[index] = rows[index].copy(name = cleaned)
                                         }
                                     },
-                                    placeholder = { Text(stringResource(R.string.pages_bookmark_name_label)) },
+                                    placeholder = placeholderText,
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -352,16 +367,16 @@ fun BatchBookmarkDialog(
                                 Spacer(Modifier.width(4.dp))
                                 Button(
                                     onClick = {
-                                        val validEntries = rows.mapNotNull { row ->
-                                            val pageNum = row.pageText.toIntOrNull()
-                                            val trimmed = row.name.trim()
-                                            if (pageNum != null && pageNum in 1..pageCount && trimmed.isNotEmpty()) {
-                                                pageNum to trimmed
-                                            } else {
-                                                null
-                                            }
+                                        if (duplicatePages.isNotEmpty()) {
+                                            val pagesText = duplicatePages.joinToString(", ") { "#$it" }
+                                            warningToastMessage = context.getString(
+                                                R.string.batch_bookmark_duplicate_message,
+                                                pagesText,
+                                            )
+                                            warningToastId++
+                                            return@Button
                                         }
-                                        onSave(validEntries)
+                                        onSave(PageBatchHelper.resolveBulkBookmarkEntries(rows, pageCount))
                                     },
                                     enabled = !hasInvalidPage,
                                     colors = eInkPrimaryButtonColors(isEInk),
@@ -371,6 +386,34 @@ fun BatchBookmarkDialog(
                             }
                         }
                     }
+                }
+            }
+
+            val toastMsg = warningToastMessage
+            if (toastMsg != null) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isEInk) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.inverseSurface
+                    },
+                    shadowElevation = if (isEInk) 0.dp else 4.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 16.dp, start = 16.dp, end = 16.dp),
+                ) {
+                    Text(
+                        text = toastMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (isEInk) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isEInk) {
+                            MaterialTheme.colorScheme.surface
+                        } else {
+                            MaterialTheme.colorScheme.inverseOnSurface
+                        },
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
                 }
             }
         }

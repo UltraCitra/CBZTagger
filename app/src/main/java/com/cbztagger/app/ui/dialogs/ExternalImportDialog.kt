@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,6 +41,7 @@ import com.cbztagger.app.data.ExternalFolderCandidate
 import com.cbztagger.app.ui.ExternalImportUiState
 import com.cbztagger.app.ui.MainViewModel
 import com.cbztagger.app.ui.components.AppAlertDialog
+import com.cbztagger.app.ui.components.AppCheckbox
 import com.cbztagger.app.ui.components.EInkDismissButton
 import com.cbztagger.app.ui.components.eInkPrimaryButtonColors
 import com.cbztagger.app.ui.theme.LocalEInkMode
@@ -260,7 +260,7 @@ fun ExternalImportDialog(
                         .clickable { sequentialRename = !sequentialRename },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(
+                    AppCheckbox(
                         checked = sequentialRename,
                         onCheckedChange = { sequentialRename = it },
                     )
@@ -278,7 +278,7 @@ fun ExternalImportDialog(
                             .clickable { deleteSourceAfterImport = !deleteSourceAfterImport },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(
+                        AppCheckbox(
                             checked = deleteSourceAfterImport,
                             onCheckedChange = { deleteSourceAfterImport = it },
                         )

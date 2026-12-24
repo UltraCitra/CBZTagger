@@ -29,19 +29,30 @@ object AppIconHelper {
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         }
 
+        val defaultState = pm.getComponentEnabledSetting(defaultComp)
+        val einkState = pm.getComponentEnabledSetting(einkComp)
+        val isDefaultEffectivelyEnabled = defaultState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+            defaultState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+        val isEInkEffectivelyEnabled = einkState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+
+        // Avoid redundant PackageManager calls when manifest defaults already match desired state
+        if (isDefaultEffectivelyEnabled == !eInkMode && isEInkEffectivelyEnabled == eInkMode) {
+            return
+        }
+
         // Enable the target alias before disabling the old one so a launcher entry always exists
         if (eInkMode) {
-            if (pm.getComponentEnabledSetting(einkComp) != desiredEInk) {
+            if (!isEInkEffectivelyEnabled) {
                 pm.setComponentEnabledSetting(einkComp, desiredEInk, PackageManager.DONT_KILL_APP)
             }
-            if (pm.getComponentEnabledSetting(defaultComp) != desiredDefault) {
+            if (isDefaultEffectivelyEnabled) {
                 pm.setComponentEnabledSetting(defaultComp, desiredDefault, PackageManager.DONT_KILL_APP)
             }
         } else {
-            if (pm.getComponentEnabledSetting(defaultComp) != desiredDefault) {
+            if (!isDefaultEffectivelyEnabled) {
                 pm.setComponentEnabledSetting(defaultComp, desiredDefault, PackageManager.DONT_KILL_APP)
             }
-            if (pm.getComponentEnabledSetting(einkComp) != desiredEInk) {
+            if (isEInkEffectivelyEnabled) {
                 pm.setComponentEnabledSetting(einkComp, desiredEInk, PackageManager.DONT_KILL_APP)
             }
         }

@@ -76,11 +76,21 @@ internal object RawZipRewriter {
         skipNames: Set<String>,
         replaceEntries: Map<String, ByteArray>,
         entryRenames: Map<String, String>,
+        skipPredicate: (String) -> Boolean = { false },
         forceBestCompression: (String) -> Boolean = { false },
+        addedEntryCompressionLevel: Int = 0,
+        skipInefficientCompression: Boolean = false,
+        shouldStoreUncompressed: (String) -> Boolean = { false },
         onProgress: (Int, Int) -> Unit,
     ): Boolean {
         return runCatching {
-            val skipLower = skipNames.map { it.lowercase() }.toSet()
+            val removeLower = skipNames.map { it.lowercase() }.toSet()
+            val replaceLower = replaceEntries.keys.map { it.lowercase() }.toSet()
+            fun shouldSkipOriginal(entryName: String): Boolean {
+                if (entryName.lowercase() in removeLower || skipPredicate(entryName)) return true
+                val targetName = entryRenames[entryName] ?: entryName
+                return targetName.lowercase() in replaceLower
+            }
             RandomAccessFile(sourceFile, "r").use { raf ->
                 val fileLen = raf.length()
                 if (fileLen < 22L || fileLen > MAX_STANDARD_UINT32) return false
@@ -109,20 +119,51 @@ internal object RawZipRewriter {
                 }
 
                 val cdEntries = readCentralDirectory(raf, cdOffset, cdSize, totalEntries) ?: return false
-                val totalSteps = cdEntries.size + replaceEntries.size
+                val orderedCdEntries = if (entryRenames.isEmpty()) {
+                    cdEntries
+                } else {
+                    val fileNames = cdEntries.asSequence()
+                        .filter { !it.name.endsWith("/") }
+                        .map { it.name }
+                        .toSet()
+                    // Fall back to standard ZipFile path if any rename key was decoded differently (e.g. CP949/Shift-JIS)
+                    if (entryRenames.keys.any { it !in fileNames }) return false
+
+                    val renamedFiles = mutableListOf<Pair<CdEntry, String>>()
+                    val otherFiles = mutableListOf<CdEntry>()
+                    val dirEntries = mutableListOf<CdEntry>()
+                    for (entry in cdEntries) {
+                        val isDir = entry.name.endsWith("/")
+                        if (!isDir && shouldSkipOriginal(entry.name)) {
+                            continue
+                        }
+                        when {
+                            isDir -> dirEntries += entry
+                            entry.name in entryRenames -> renamedFiles += entry to entryRenames.getValue(entry.name)
+                            else -> otherFiles += entry
+                        }
+                    }
+                    renamedFiles.sortWith(compareBy(NaturalOrderComparator) { it.second })
+                    val keptOtherNames = otherFiles.map { it.name }
+                    val keptDirs = dirEntries.filter { dir ->
+                        keptOtherNames.any { it.startsWith(dir.name) }
+                    }
+                    renamedFiles.map { it.first } + keptDirs + otherFiles
+                }
+                val totalSteps = orderedCdEntries.size + replaceEntries.size
                 var processed = 0
-                val outCdEntries = ArrayList<OutCdEntry>(cdEntries.size + replaceEntries.size)
+                val outCdEntries = ArrayList<OutCdEntry>(orderedCdEntries.size + replaceEntries.size)
                 val buffer = ByteArray(64 * 1024)
 
                 BufferedOutputStream(FileOutputStream(targetTempFile), 64 * 1024).use { bos ->
                     val out = CountingOutputStream(bos)
 
-                    for (entry in cdEntries) {
+                    for (entry in orderedCdEntries) {
                         processed++
                         onProgress(processed, totalSteps)
 
                         val isDir = entry.name.endsWith("/")
-                        if (!isDir && entry.name.lowercase() in skipLower) {
+                        if (!isDir && shouldSkipOriginal(entry.name)) {
                             continue
                         }
 
@@ -268,7 +309,7 @@ internal object RawZipRewriter {
                         )
                     }
 
-                    // Write replacement/new entries (e.g. ComicInfo.xml) compressed at Deflate level 9
+                    // Write replacement/new entries (ComicInfo.xml at Deflate level 9; added images per addedEntryCompressionLevel)
                     val (nowDosTime, nowDosDate) = currentDosDateTime()
                     for ((name, rawBytes) in replaceEntries) {
                         processed++
@@ -276,7 +317,30 @@ internal object RawZipRewriter {
 
                         val nameBytes = name.toByteArray(Charsets.UTF_8)
                         val crc = CRC32().apply { update(rawBytes) }.value
-                        val compressed = deflateRaw(rawBytes, Deflater.BEST_COMPRESSION)
+                        val useDeflateBest = forceBestCompression(name)
+                        val (outMethod, payloadBytes) = if (useDeflateBest) {
+                            ZipEntry.DEFLATED to deflateRaw(rawBytes, Deflater.BEST_COMPRESSION)
+                        } else if (addedEntryCompressionLevel in 1..9) {
+                            val inefficient = shouldStoreUncompressed(name)
+                            if (skipInefficientCompression && inefficient) {
+                                ZipEntry.STORED to rawBytes
+                            } else if (!skipInefficientCompression && inefficient) {
+                                if (rawBytes.isNotEmpty() && rawBytes.size <= 32 * 1024 * 1024) {
+                                    val deflated = deflateRaw(rawBytes, addedEntryCompressionLevel)
+                                    if (deflated.size < rawBytes.size) {
+                                        ZipEntry.DEFLATED to deflated
+                                    } else {
+                                        ZipEntry.STORED to rawBytes
+                                    }
+                                } else {
+                                    ZipEntry.STORED to rawBytes
+                                }
+                            } else {
+                                ZipEntry.DEFLATED to deflateRaw(rawBytes, addedEntryCompressionLevel)
+                            }
+                        } else {
+                            ZipEntry.STORED to rawBytes
+                        }
                         val newLocalOffset = out.bytesWritten
                         if (newLocalOffset > MAX_STANDARD_UINT32) return false
 
@@ -284,27 +348,27 @@ internal object RawZipRewriter {
                             out = out,
                             versionNeeded = 20,
                             gpFlag = FLAG_UTF8,
-                            method = ZipEntry.DEFLATED,
+                            method = outMethod,
                             dosTime = nowDosTime,
                             dosDate = nowDosDate,
                             crc32 = crc,
-                            compressedSize = compressed.size.toLong(),
+                            compressedSize = payloadBytes.size.toLong(),
                             uncompressedSize = rawBytes.size.toLong(),
                             nameBytes = nameBytes,
                             extra = ByteArray(0),
                         )
-                        out.write(compressed)
+                        out.write(payloadBytes)
 
                         outCdEntries += OutCdEntry(
                             nameBytes = nameBytes,
                             versionMadeBy = 20,
                             versionNeeded = 20,
                             gpFlag = FLAG_UTF8,
-                            method = ZipEntry.DEFLATED,
+                            method = outMethod,
                             dosTime = nowDosTime,
                             dosDate = nowDosDate,
                             crc32 = crc,
-                            compressedSize = compressed.size.toLong(),
+                            compressedSize = payloadBytes.size.toLong(),
                             uncompressedSize = rawBytes.size.toLong(),
                             internalAttr = 0,
                             externalAttr = 0L,

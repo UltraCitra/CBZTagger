@@ -3,6 +3,8 @@
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
@@ -43,10 +46,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -59,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,6 +75,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cbztagger.app.R
+import com.cbztagger.app.core.CbzArchive
+import com.cbztagger.app.core.ChapterPageRange
 import com.cbztagger.app.core.ComicInfo
 import com.cbztagger.app.core.FileRenamer
 import com.cbztagger.app.core.PageBatchHelper
@@ -80,13 +84,18 @@ import com.cbztagger.app.core.PagePreviewNavigation
 import com.cbztagger.app.data.AppSettings
 import com.cbztagger.app.ui.EditorState
 import com.cbztagger.app.ui.MainViewModel
+import com.cbztagger.app.ui.PendingAddedPage
+import kotlinx.coroutines.launch
 import com.cbztagger.app.ui.components.AppAlertDialog
+import com.cbztagger.app.ui.components.AppSwitch
+import com.cbztagger.app.ui.components.AppTextField
 import com.cbztagger.app.ui.components.AuthorCreditInput
 import com.cbztagger.app.ui.components.EInkDismissButton
 import com.cbztagger.app.ui.components.EInkPagerBar
 import com.cbztagger.app.ui.components.eInkPageSwipe
 import com.cbztagger.app.ui.components.EditorTextField
 import com.cbztagger.app.ui.components.MangaSelectorRow
+import com.cbztagger.app.ui.components.stripNewlines
 import com.cbztagger.app.ui.components.eInkCardBorder
 import com.cbztagger.app.ui.components.localizeCompressionSummary
 import com.cbztagger.app.ui.dialogs.BatchBookmarkDialog
@@ -111,10 +120,54 @@ fun EditorScreen(
     onNotifyPagesAlreadySequential: () -> Unit,
     onLoadPagePreview: suspend (Uri, String) -> Bitmap?,
     onLoadPageThumbnail: suspend (Uri, String) -> Bitmap?,
+    onLoadExternalImageThumbnail: suspend (Uri) -> Bitmap?,
+    onResolveAddedImages: suspend (List<Uri>, Int) -> List<PendingAddedPage>,
+    onApplyPageStructure: (List<String>, Map<String, PendingAddedPage>) -> Unit,
+    onApplyChapterRanges: (List<ChapterPageRange>) -> Unit,
+    onBeforeLaunchExternalPicker: () -> Unit = {},
+    onAfterExternalPickerResult: () -> Unit = {},
 ) {
     val itemKey = editor.item.uri.toString()
+    val coroutineScope = rememberCoroutineScope()
     var tabIndex by rememberSaveable(itemKey) { mutableIntStateOf(0) }
     var pagesBatchMode by rememberSaveable(itemKey) { mutableStateOf(false) }
+    var isPageReorderMode by remember(itemKey) { mutableStateOf(false) }
+    var reorderPageKeys by remember(itemKey) { mutableStateOf<List<String>>(emptyList()) }
+    var reorderAddedPages by remember(itemKey) { mutableStateOf<Map<String, PendingAddedPage>>(emptyMap()) }
+    var nextAddedCounter by remember(itemKey) { mutableIntStateOf(0) }
+    var isRemoveSelectMode by remember(itemKey) { mutableStateOf(false) }
+    var selectedRemoveKeys by remember(itemKey) { mutableStateOf<Set<String>>(emptySet()) }
+    var showMinPageWarning by remember { mutableStateOf(false) }
+    var showChapterManagerDialog by remember { mutableStateOf(false) }
+    var eInkReorderPage by remember(itemKey) { mutableIntStateOf(0) }
+    var eInkReorderTotalPages by remember(itemKey) { mutableIntStateOf(1) }
+    val hasReorderChanges = remember(reorderPageKeys, editor.effectivePageNames) {
+        reorderPageKeys != editor.effectivePageNames
+    }
+    val reorderChangedCount = remember(reorderPageKeys, editor.effectivePageNames) {
+        val base = editor.effectivePageNames
+        val movedOrAdded = reorderPageKeys.indices.count { idx ->
+            reorderPageKeys[idx] != base.getOrNull(idx)
+        }
+        val removed = (base.size - reorderPageKeys.count { it in base }).coerceAtLeast(0)
+        maxOf(movedOrAdded, removed)
+    }
+    val addImagesPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        onAfterExternalPickerResult()
+        if (uris.isNotEmpty()) {
+            val startIdx = nextAddedCounter
+            nextAddedCounter += uris.size
+            coroutineScope.launch {
+                val resolved = onResolveAddedImages(uris, startIdx)
+                if (resolved.isNotEmpty()) {
+                    reorderAddedPages = reorderAddedPages + resolved.associateBy { it.key }
+                    reorderPageKeys = reorderPageKeys + resolved.map { it.key }
+                }
+            }
+        }
+    }
     var showBatchBookmarkDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
@@ -129,7 +182,16 @@ fun EditorScreen(
         }
     }
 
-    BackHandler(enabled = tabIndex == 2 && pagesBatchMode) {
+    BackHandler(enabled = isPageReorderMode) {
+        if (isRemoveSelectMode) {
+            isRemoveSelectMode = false
+            selectedRemoveKeys = emptySet()
+        } else {
+            isPageReorderMode = false
+        }
+    }
+
+    BackHandler(enabled = !isPageReorderMode && tabIndex == 2 && pagesBatchMode) {
         pagesBatchMode = false
     }
 
@@ -158,7 +220,12 @@ fun EditorScreen(
                 navigationIcon = {
                     IconButton(
                         onClick = {
-                            if (tabIndex == 2 && pagesBatchMode) {
+                            if (isPageReorderMode && isRemoveSelectMode) {
+                                isRemoveSelectMode = false
+                                selectedRemoveKeys = emptySet()
+                            } else if (isPageReorderMode) {
+                                isPageReorderMode = false
+                            } else if (tabIndex == 2 && pagesBatchMode) {
                                 pagesBatchMode = false
                             } else {
                                 onBack()
@@ -169,12 +236,45 @@ fun EditorScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showRenameDialog = true }) {
-                        Icon(Icons.Default.DriveFileRenameOutline, contentDescription = stringResource(R.string.editor_cd_rename_file))
-                    }
-                    if (editor.item.hasComicInfo) {
-                        IconButton(onClick = { showDeleteConfirm = true }) {
-                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.editor_cd_delete_tags))
+                    if (isPageReorderMode) {
+                        IconButton(
+                            onClick = {
+                                isRemoveSelectMode = false
+                                selectedRemoveKeys = emptySet()
+                                onBeforeLaunchExternalPicker()
+                                addImagesPicker.launch(arrayOf("image/*"))
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AddPhotoAlternate,
+                                contentDescription = stringResource(R.string.pages_reorder_cd_add_images),
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                isRemoveSelectMode = !isRemoveSelectMode
+                                selectedRemoveKeys = emptySet()
+                            },
+                            enabled = reorderPageKeys.size > 1 || isRemoveSelectMode,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = stringResource(R.string.pages_reorder_cd_remove_images),
+                                tint = if (isRemoveSelectMode) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            )
+                        }
+                    } else {
+                        IconButton(onClick = { showRenameDialog = true }) {
+                            Icon(Icons.Default.DriveFileRenameOutline, contentDescription = stringResource(R.string.editor_cd_rename_file))
+                        }
+                        if (editor.item.hasComicInfo) {
+                            IconButton(onClick = { showDeleteConfirm = true }) {
+                                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.editor_cd_delete_tags))
+                            }
                         }
                     }
                 },
@@ -183,7 +283,36 @@ fun EditorScreen(
         bottomBar = {
             val isEInk = LocalEInkMode.current
             val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-            if (isEInk && isImeVisible) {
+            if (isPageReorderMode) {
+                if (isEInk && eInkReorderTotalPages > 1) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding(),
+                        ) {
+                            val safePage = eInkReorderPage.coerceIn(0, eInkReorderTotalPages - 1)
+                            EInkPagerBar(
+                                currentPage = safePage,
+                                totalPages = eInkReorderTotalPages,
+                                onPrev = {
+                                    eInkReorderPage = (safePage - 1 + eInkReorderTotalPages) % eInkReorderTotalPages
+                                },
+                                onNext = {
+                                    eInkReorderPage = (safePage + 1) % eInkReorderTotalPages
+                                },
+                                onSelectPage = {
+                                    eInkReorderPage = it.coerceIn(0, eInkReorderTotalPages - 1)
+                                },
+                            )
+                        }
+                    }
+                }
+            } else if (isEInk && isImeVisible) {
                 Spacer(Modifier.imePadding())
             } else {
                 Surface(
@@ -227,11 +356,76 @@ fun EditorScreen(
                 .padding(padding),
         ) {
             val isEInk = LocalEInkMode.current
+            if (isPageReorderMode) {
+                val previewDisplayNames = remember(reorderPageKeys, editor.effectiveChapterRanges) {
+                    CbzArchive.planSequentialPageRenames(reorderPageKeys, editor.effectiveChapterRanges).map { it.second }
+                }
+                PageReorderActionBar(
+                    changedCount = if (hasReorderChanges) reorderChangedCount.coerceAtLeast(1) else 0,
+                    isRemoveMode = isRemoveSelectMode,
+                    selectedRemoveCount = selectedRemoveKeys.size,
+                    onCancel = {
+                        if (isRemoveSelectMode) {
+                            isRemoveSelectMode = false
+                            selectedRemoveKeys = emptySet()
+                        } else {
+                            isPageReorderMode = false
+                        }
+                    },
+                    onSave = {
+                        if (isRemoveSelectMode) {
+                            val remaining = reorderPageKeys.filterNot { it in selectedRemoveKeys }
+                            if (remaining.isEmpty()) {
+                                showMinPageWarning = true
+                            } else {
+                                reorderPageKeys = remaining
+                                isRemoveSelectMode = false
+                                selectedRemoveKeys = emptySet()
+                            }
+                        } else {
+                            onApplyPageStructure(reorderPageKeys, reorderAddedPages)
+                            isPageReorderMode = false
+                            pagesBatchMode = false
+                        }
+                    },
+                )
+                PageReorderList(
+                    itemUri = editor.item.uri,
+                    pageKeys = reorderPageKeys,
+                    initialPageKeys = editor.effectivePageNames,
+                    addedPages = reorderAddedPages,
+                    previewDisplayNames = previewDisplayNames,
+                    showThumbnails = settings.showPageListThumbnails,
+                    onLoadThumbnail = onLoadPageThumbnail,
+                    onLoadExternalThumbnail = onLoadExternalImageThumbnail,
+                    eInkPage = eInkReorderPage,
+                    onEInkPageChange = { eInkReorderPage = it },
+                    onEInkTotalPagesChange = { eInkReorderTotalPages = it },
+                    isRemoveSelectMode = isRemoveSelectMode,
+                    selectedRemoveKeys = selectedRemoveKeys,
+                    onToggleRemoveKey = { key ->
+                        selectedRemoveKeys = if (key in selectedRemoveKeys) {
+                            selectedRemoveKeys - key
+                        } else {
+                            selectedRemoveKeys + key
+                        }
+                    },
+                    onMoveItem = { fromIdx, toIdx ->
+                        if (fromIdx in reorderPageKeys.indices && toIdx in reorderPageKeys.indices && fromIdx != toIdx) {
+                            val mutable = reorderPageKeys.toMutableList()
+                            val moved = mutable.removeAt(fromIdx)
+                            mutable.add(toIdx, moved)
+                            reorderPageKeys = mutable
+                        }
+                    },
+                )
+            } else {
+            val effectiveCount = editor.effectivePageNames.size
             if (isEInk) {
                 val tabTitles = listOf(
                     stringResource(R.string.editor_tab_basic),
                     stringResource(R.string.editor_tab_details),
-                    stringResource(R.string.editor_tab_pages, editor.pageNames.size),
+                    stringResource(R.string.editor_tab_pages, effectiveCount),
                 )
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(modifier = Modifier.fillMaxWidth()) {
@@ -273,7 +467,7 @@ fun EditorScreen(
                 TabRow(selectedTabIndex = tabIndex) {
                     Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text(stringResource(R.string.editor_tab_basic)) })
                     Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text(stringResource(R.string.editor_tab_details)) })
-                    Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text(stringResource(R.string.editor_tab_pages, editor.pageNames.size)) })
+                    Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text(stringResource(R.string.editor_tab_pages, effectiveCount)) })
                 }
             }
 
@@ -291,7 +485,7 @@ fun EditorScreen(
                 )
                 2 -> PagesTab(
                     itemUri = editor.item.uri,
-                    pageNames = editor.pageNames,
+                    pageNames = editor.effectivePageNames,
                     displayPageNames = editor.displayedPageNames,
                     pendingSequentialPageRename = editor.pendingSequentialPageRename,
                     batchMode = pagesBatchMode,
@@ -301,7 +495,7 @@ fun EditorScreen(
                     onLoadThumbnail = onLoadPageThumbnail,
                     onUpdatePage = { index, updated ->
                         onDraftChange { info ->
-                            val current = PageBatchHelper.ensurePagesSize(info.pages, editor.pageNames.size).toMutableList()
+                            val current = PageBatchHelper.ensurePagesSize(info.pages, effectiveCount).toMutableList()
                             if (index in current.indices) {
                                 current[index] = updated
                             }
@@ -314,14 +508,51 @@ fun EditorScreen(
                     onSetSequentialPageRename = onSetSequentialPageRename,
                     onNotifyPagesAlreadySequential = onNotifyPagesAlreadySequential,
                     onOpenBatchBookmark = { showBatchBookmarkDialog = true },
+                    onEnterPageReorderMode = {
+                        reorderPageKeys = editor.effectivePageNames
+                        reorderAddedPages = editor.pendingAddedPages
+                        nextAddedCounter = maxOf(nextAddedCounter, editor.pendingAddedPages.size)
+                        isRemoveSelectMode = false
+                        selectedRemoveKeys = emptySet()
+                        eInkReorderPage = 0
+                        eInkReorderTotalPages = 1
+                        isPageReorderMode = true
+                    },
+                    onOpenChapterManager = { showChapterManagerDialog = true },
                     onPreviewClick = { index -> previewPageIndex = index },
                 )
+            }
             }
         }
     }
 
-    if (showBatchBookmarkDialog && editor.pageNames.isNotEmpty()) {
-        val pageCount = editor.pageNames.size
+    if (showMinPageWarning) {
+        AppAlertDialog(
+            onDismissRequest = { showMinPageWarning = false },
+            title = { Text(stringResource(R.string.pages_reorder_cd_remove_images)) },
+            text = { Text(stringResource(R.string.pages_reorder_remove_min_one)) },
+            confirmButton = {
+                Button(onClick = { showMinPageWarning = false }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            },
+        )
+    }
+
+    if (showChapterManagerDialog && editor.effectivePageNames.isNotEmpty()) {
+        PageChapterManagerDialog(
+            pageCount = editor.effectivePageNames.size,
+            initialChapters = editor.effectiveChapterRanges,
+            onDismiss = { showChapterManagerDialog = false },
+            onSave = { updatedChapters ->
+                showChapterManagerDialog = false
+                onApplyChapterRanges(updatedChapters)
+            },
+        )
+    }
+
+    if (showBatchBookmarkDialog && editor.effectivePageNames.isNotEmpty()) {
+        val pageCount = editor.effectivePageNames.size
         val normalizedPages = remember(editor.draft.pages, pageCount) {
             PageBatchHelper.ensurePagesSize(editor.draft.pages, pageCount)
         }
@@ -340,19 +571,28 @@ fun EditorScreen(
     }
 
     val indexToPreview = previewPageIndex
-    if (indexToPreview != null && indexToPreview in editor.pageNames.indices) {
+    if (indexToPreview != null && indexToPreview in editor.effectivePageNames.indices) {
         val isRtlPreview = PagePreviewNavigation.isRtlDirection(
             mangaTag = editor.draft.manga,
             followMangaTag = settings.previewFollowMangaDirection,
         )
         PageImagePreviewDialog(
             uri = editor.item.uri,
-            pageNames = editor.pageNames,
+            pageNames = editor.effectivePageNames,
             displayPageNames = editor.displayedPageNames,
             pages = editor.draft.pages,
             initialIndex = indexToPreview,
             isRtl = isRtlPreview,
             onLoad = onLoadPagePreview,
+            onUpdateBookmark = { index, bookmark ->
+                onDraftChange { info ->
+                    val current = PageBatchHelper.ensurePagesSize(info.pages, editor.effectivePageNames.size).toMutableList()
+                    if (index in current.indices) {
+                        current[index] = current[index].copy(bookmark = bookmark)
+                    }
+                    info.copy(pages = current)
+                }
+            },
             onDismiss = { previewPageIndex = null },
         )
     }
@@ -393,10 +633,10 @@ fun EditorScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.editor_rename_current, editor.item.displayName), style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(
+                    AppTextField(
                         value = newName,
-                        onValueChange = { newName = it },
-                        label = { Text(stringResource(R.string.editor_rename_new_label)) },
+                        onValueChange = { newName = stripNewlines(it) },
+                        label = stringResource(R.string.editor_rename_new_label),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -620,7 +860,7 @@ private fun BasicInfoTab(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(stringResource(R.string.editor_field_bw), style = MaterialTheme.typography.bodyMedium)
-                    Switch(
+                    AppSwitch(
                         checked = info.blackAndWhite == true,
                         onCheckedChange = { checked -> onDraftChange { it.copy(blackAndWhite = if (checked) true else null) } },
                     )

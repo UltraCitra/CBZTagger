@@ -9,6 +9,8 @@ import android.provider.OpenableColumns
 import androidx.annotation.StringRes
 import androidx.documentfile.provider.DocumentFile
 import com.cbztagger.app.R
+import com.cbztagger.app.core.CacheCandidateMeta
+import com.cbztagger.app.core.CacheMatchKind
 import com.cbztagger.app.core.CbzArchive
 import com.cbztagger.app.core.CbzFolderScanner
 import com.cbztagger.app.core.CbzSummary
@@ -16,6 +18,7 @@ import com.cbztagger.app.core.CbzWriteResult
 import com.cbztagger.app.core.ComicInfo
 import com.cbztagger.app.core.ExternalFolderImporter
 import com.cbztagger.app.core.FolderEntry
+import com.cbztagger.app.core.LibraryCacheMatcher
 import com.cbztagger.app.core.NaturalOrderComparator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -122,8 +125,17 @@ class SafCbzRepository(private val context: Context) {
     suspend fun listFolder(
         treeUri: Uri,
         cachedByUri: Map<String, CbzDocumentItem> = emptyMap(),
+        onMovedCacheReused: (oldUri: Uri, newUri: Uri, coverEntryName: String) -> Unit = { _, _, _ -> },
         onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> },
     ): List<CbzDocumentItem> = withContext(Dispatchers.IO) {
+        val cachedMetaByUri = cachedByUri.mapValues { (uriKey, item) ->
+            CacheCandidateMeta(
+                uri = uriKey,
+                displayName = item.displayName,
+                sizeBytes = item.sizeBytes,
+                lastModified = item.lastModified,
+            )
+        }
         val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
         if (rootDocId != null) {
             val discovered = CbzFolderScanner.collectRecursively(rootDocId) { dirId ->
@@ -137,18 +149,32 @@ class SafCbzRepository(private val context: Context) {
                     )
                 }
             }
-            val total = discovered.size
-            return@withContext discovered.mapIndexedNotNull { idx, file ->
-                onProgress(idx + 1, total)
+            val discoveredWithUris = discovered.map { file ->
                 val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, file.id)
-                val cached = cachedByUri[docUri.toString()]
-                val cacheValid = cached != null &&
-                    cached.displayName == file.name &&
-                    (file.sizeBytes > 0L || file.lastModified > 0L) &&
-                    (file.sizeBytes <= 0L || cached.sizeBytes == file.sizeBytes) &&
-                    (file.lastModified <= 0L || cached.lastModified == file.lastModified)
-                if (cacheValid) {
-                    cached!!.copy(
+                file to docUri
+            }
+            val cacheMatches = LibraryCacheMatcher.match(
+                cachedByUri = cachedMetaByUri,
+                discovered = discoveredWithUris.map { (file, docUri) ->
+                    CacheCandidateMeta(
+                        uri = docUri.toString(),
+                        displayName = file.name,
+                        sizeBytes = file.sizeBytes,
+                        lastModified = file.lastModified,
+                    )
+                },
+            )
+            val total = discoveredWithUris.size
+            return@withContext discoveredWithUris.mapIndexedNotNull { idx, (file, docUri) ->
+                onProgress(idx + 1, total)
+                val match = cacheMatches[docUri.toString()]
+                val cached = match?.let { cachedByUri[it.cachedUri] }
+                if (cached != null) {
+                    if (match.kind == CacheMatchKind.MOVED_FINGERPRINT && cached.coverEntryName != null) {
+                        onMovedCacheReused(cached.uri, docUri, cached.coverEntryName)
+                    }
+                    cached.copy(
+                        uri = docUri,
                         parentDocId = file.parentId,
                         relativeFolder = file.relativeFolder,
                     )
@@ -182,27 +208,34 @@ class SafCbzRepository(private val context: Context) {
                 }
             }
         }
-        val total = cbzDocs.size
-        cbzDocs.mapIndexedNotNull { idx, (doc, rel) ->
-            onProgress(idx + 1, total)
+        val docEntries = cbzDocs.map { (doc, rel) ->
             val docName = doc.name ?: resolveDisplayName(doc.uri)
-            val docSize = doc.length()
-            val docMod = doc.lastModified()
-            val cached = cachedByUri[doc.uri.toString()]
-            val cacheValid = cached != null &&
-                cached.displayName == docName &&
-                (docSize > 0L || docMod > 0L) &&
-                (docSize <= 0L || cached.sizeBytes == docSize) &&
-                (docMod <= 0L || cached.lastModified == docMod)
-            if (cacheValid) {
-                cached!!.copy(relativeFolder = rel)
+            Triple(doc, rel, CacheCandidateMeta(doc.uri.toString(), docName, doc.length(), doc.lastModified()))
+        }
+        val cacheMatches = LibraryCacheMatcher.match(
+            cachedByUri = cachedMetaByUri,
+            discovered = docEntries.map { it.third },
+        )
+        val total = docEntries.size
+        docEntries.mapIndexedNotNull { idx, (doc, rel, meta) ->
+            onProgress(idx + 1, total)
+            val match = cacheMatches[meta.uri]
+            val cached = match?.let { cachedByUri[it.cachedUri] }
+            if (cached != null) {
+                if (match.kind == CacheMatchKind.MOVED_FINGERPRINT && cached.coverEntryName != null) {
+                    onMovedCacheReused(cached.uri, doc.uri, cached.coverEntryName)
+                }
+                cached.copy(
+                    uri = doc.uri,
+                    relativeFolder = rel,
+                )
             } else {
                 runCatching {
                     inspectUri(
                         uri = doc.uri,
-                        knownName = docName,
+                        knownName = meta.displayName,
                         relativeFolder = rel,
-                        knownLastModified = docMod,
+                        knownLastModified = meta.lastModified,
                     )
                 }.getOrNull()
             }
@@ -504,20 +537,71 @@ class SafCbzRepository(private val context: Context) {
             }.getOrNull()
         }
 
+    suspend fun loadExternalImageBitmapUncached(uri: Uri, maxDimension: Int): Bitmap? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: return@withContext null
+                decodeSampledBitmap(bytes, maxDimension, maxDimension)
+            }.getOrNull()
+        }
+
+    suspend fun resolveImageNameAndExtension(uri: Uri): Pair<String, String> =
+        withContext(Dispatchers.IO) {
+            val rawName = resolveDisplayName(uri).ifBlank { "image.jpg" }
+            val dotIdx = rawName.lastIndexOf('.')
+            val rawExt = if (dotIdx >= 0 && dotIdx < rawName.lastIndex) {
+                rawName.substring(dotIdx).lowercase()
+            } else {
+                ""
+            }
+            val ext = if (rawExt.isNotEmpty() && CbzArchive.isImageEntry("img$rawExt")) {
+                rawExt
+            } else {
+                when (context.contentResolver.getType(uri)?.lowercase()) {
+                    "image/png" -> ".png"
+                    "image/webp" -> ".webp"
+                    "image/gif" -> ".gif"
+                    "image/bmp" -> ".bmp"
+                    "image/avif" -> ".avif"
+                    "image/heic" -> ".heic"
+                    "image/heif" -> ".heif"
+                    "image/jxl" -> ".jxl"
+                    "image/jp2" -> ".jp2"
+                    else -> ".jpg"
+                }
+            }
+            rawName to ext
+        }
+
     suspend fun saveComicInfo(
         uri: Uri,
         comicInfo: ComicInfo,
         compressionLevel: Int,
         entryRenames: Map<String, String> = emptyMap(),
+        removeEntryNames: Set<String> = emptySet(),
+        addEntryUris: Map<String, Uri> = emptyMap(),
+        addEntriesCompressionLevel: Int = 0,
         skipInefficientCompression: Boolean = false,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): CbzWriteResult = withContext(Dispatchers.IO) {
+        val addEntries = LinkedHashMap<String, ByteArray>(addEntryUris.size)
+        for ((entryName, srcUri) in addEntryUris) {
+            val bytes = context.contentResolver.openInputStream(srcUri)?.use { it.readBytes() }
+                ?: throw IllegalStateException(
+                    context.getString(R.string.err_cannot_read_image, entryName),
+                )
+            addEntries[entryName] = bytes
+        }
         withTempCopy(uri) { tempFile ->
             val result = CbzArchive.writeComicInfo(
                 file = tempFile,
                 comicInfo = comicInfo,
                 compressionLevel = compressionLevel,
                 entryRenames = entryRenames,
+                removeEntryNames = removeEntryNames,
+                addEntries = addEntries,
+                addEntriesCompressionLevel = addEntriesCompressionLevel,
                 skipInefficientCompression = skipInefficientCompression,
                 onProgress = onProgress,
             )

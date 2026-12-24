@@ -10,11 +10,13 @@ import androidx.lifecycle.viewModelScope
 import com.cbztagger.app.R
 import com.cbztagger.app.core.BatchTagPatch
 import com.cbztagger.app.core.CbzArchive
+import com.cbztagger.app.core.ChapterPageRange
 import com.cbztagger.app.core.ComicInfo
 import com.cbztagger.app.core.ExternalFolderImporter
 import com.cbztagger.app.core.FileRenamer
 import com.cbztagger.app.core.FilenameParser
 import com.cbztagger.app.core.LibraryFolderTree
+import com.cbztagger.app.core.PageBatchHelper
 import com.cbztagger.app.data.AppLanguage
 import com.cbztagger.app.data.AppLocaleHelper
 import com.cbztagger.app.data.AppPreferences
@@ -35,9 +37,11 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class ActiveScreen {
     LIBRARY,
+    SERIES,
     EDITOR,
     SETTINGS,
 }
@@ -47,6 +51,25 @@ data class ProgressState(
     val detail: String = "",
     val current: Int = 0,
     val total: Int = 0,
+    val canCancel: Boolean = false,
+    val cancelRequested: Boolean = false,
+)
+
+data class BatchFailureItem(
+    val name: String,
+    val reason: String,
+)
+
+data class BatchFailureSummary(
+    val title: String,
+    val summary: String,
+    val failures: List<BatchFailureItem>,
+)
+
+data class PendingAddedPage(
+    val key: String,
+    val uri: Uri,
+    val displayName: String,
 )
 
 data class EditorState(
@@ -56,15 +79,30 @@ data class EditorState(
     val compressionLevel: Int = -1,
     val isDirty: Boolean = false,
     val pendingSequentialPageRename: Boolean = false,
+    val pendingPageKeys: List<String>? = null,
+    val pendingAddedPages: Map<String, PendingAddedPage> = emptyMap(),
+    val pendingChapterRanges: List<ChapterPageRange>? = null,
 ) {
+    val effectivePageNames: List<String>
+        get() = pendingPageKeys ?: pageNames
+
+    val hasPendingPageStructureChange: Boolean
+        get() = pendingPageKeys != null && pendingPageKeys != pageNames
+
+    val effectiveChapterRanges: List<ChapterPageRange>
+        get() = pendingChapterRanges ?: CbzArchive.parseExistingChapterRanges(pageNames)
+
     val hasUnsavedChanges: Boolean
-        get() = pendingSequentialPageRename || (isDirty && draft != item.comicInfo)
+        get() = pendingSequentialPageRename ||
+            hasPendingPageStructureChange ||
+            pendingChapterRanges != null ||
+            (isDirty && draft != item.comicInfo)
 
     val displayedPageNames: List<String>
-        get() = if (pendingSequentialPageRename) {
-            CbzArchive.planSequentialPageRenames(pageNames).map { it.second }
+        get() = if (pendingSequentialPageRename || hasPendingPageStructureChange || pendingChapterRanges != null) {
+            CbzArchive.planSequentialPageRenames(effectivePageNames, effectiveChapterRanges).map { it.second }
         } else {
-            pageNames
+            effectivePageNames
         }
 }
 
@@ -95,11 +133,14 @@ data class MainUiState(
     val cacheStats: CacheStorageStats = CacheStorageStats(),
     val currentFolderName: String? = null,
     val currentLibraryFolder: String = "",
+    val currentSeriesName: String? = null,
+    val editorReturnScreen: ActiveScreen = ActiveScreen.LIBRARY,
     val items: List<CbzDocumentItem> = emptyList(),
     val selectedUris: Set<Uri> = emptySet(),
     val editor: EditorState? = null,
     val externalImport: ExternalImportUiState? = null,
     val progress: ProgressState? = null,
+    val batchFailureSummary: BatchFailureSummary? = null,
     val statusMessage: String? = null,
 ) {
     val isSelectionMode: Boolean get() = selectedUris.isNotEmpty()
@@ -113,6 +154,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val coverDiskCache = CoverThumbnailDiskCache(application)
     @Volatile
     private var currentTreeUri: Uri? = null
+    private val batchCancelRequested = AtomicBoolean(false)
+
+    fun requestCancelBatchOperation() {
+        batchCancelRequested.set(true)
+        _uiState.update { state ->
+            val p = state.progress ?: return@update state
+            if (!p.canCancel || p.cancelRequested) {
+                state
+            } else {
+                state.copy(progress = p.copy(cancelRequested = true))
+            }
+        }
+    }
+
+    fun dismissBatchFailureSummary() {
+        _uiState.update { it.copy(batchFailureSummary = null) }
+    }
+
+    private fun formatErrorReason(err: Throwable): String {
+        val msg = (err.localizedMessage ?: err.message)?.trim()
+        return if (!msg.isNullOrEmpty()) msg else err.javaClass.simpleName.ifBlank { str(R.string.batch_fail_reason_unknown) }
+    }
 
     private val coverThumbnailCache: LruCache<String, Bitmap> = object : LruCache<String, Bitmap>(
         ((Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt()).coerceIn(4 * 1024, 24 * 1024),
@@ -220,6 +283,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearStatusMessage() {
         _uiState.update { it.copy(statusMessage = null) }
+    }
+
+    fun showStatusMessage(message: String) {
+        _uiState.update { it.copy(statusMessage = message) }
     }
 
     fun navigateTo(screen: ActiveScreen) {
@@ -389,7 +456,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     emptyMap()
                 }
                 val folderName = repo.resolveFolderDisplayName(treeUri)
-                val loaded = repo.listFolder(treeUri, cachedByUri) { processed, total ->
+                val loaded = repo.listFolder(
+                    treeUri = treeUri,
+                    cachedByUri = cachedByUri,
+                    onMovedCacheReused = { oldUri, newUri, coverEntry ->
+                        moveCachedCoverThumbnail(oldUri, newUri, coverEntry)
+                    },
+                ) { processed, total ->
                     _uiState.update {
                         it.copy(
                             progress = ProgressState(
@@ -427,40 +500,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun addIndividualFiles(uris: List<Uri>) {
-        if (uris.isEmpty()) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(progress = ProgressState(str(R.string.progress_reading_files), total = uris.size)) }
-            val existing = _uiState.value.items.associateBy { it.uri }.toMutableMap()
-            var added = 0
-            uris.forEachIndexed { index, uri ->
-                _uiState.update {
-                    it.copy(progress = ProgressState(str(R.string.progress_reading_files), current = index + 1, total = uris.size))
-                }
-                runCatching { repo.inspectUri(uri) }
-                    .onSuccess { item ->
-                        existing[item.uri] = item
-                        added++
-                    }
-            }
-            val list = sortLibraryItems(existing.values)
-            _uiState.update {
-                it.copy(
-                    items = list,
-                    progress = null,
-                    statusMessage = str(R.string.msg_files_added, added),
-                )
-            }
-        }
-    }
-
-    fun openSingleFromIntent(uri: Uri) {
+    fun openSingleFile(uri: Uri) {
         viewModelScope.launch {
             _uiState.update { it.copy(progress = ProgressState(str(R.string.progress_opening_file))) }
             runCatching { repo.inspectUri(uri) }
                 .onSuccess { item ->
-                    val merged = sortLibraryItems((_uiState.value.items.filterNot { it.uri == uri }) + item)
-                    _uiState.update { it.copy(items = merged, progress = null) }
+                    _uiState.update { it.copy(progress = null) }
                     openEditor(item)
                 }
                 .onFailure { err ->
@@ -472,6 +517,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
         }
+    }
+
+    fun openSingleFromIntent(uri: Uri) {
+        openSingleFile(uri)
     }
 
     fun toggleSelection(uri: Uri) {
@@ -515,11 +564,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(selectedUris = emptySet()) }
     }
 
+    fun openSeriesManagement() {
+        _uiState.update {
+            it.copy(
+                screen = ActiveScreen.SERIES,
+                currentSeriesName = null,
+                selectedUris = emptySet(),
+            )
+        }
+    }
+
+    fun openSeriesDetail(seriesName: String) {
+        _uiState.update { it.copy(currentSeriesName = seriesName) }
+    }
+
+    fun closeSeriesDetail() {
+        _uiState.update { it.copy(currentSeriesName = null) }
+    }
+
     fun openEditor(item: CbzDocumentItem) {
         val defaultLevel = _uiState.value.settings.zipCompressionLevel
+        val returnScreen = if (_uiState.value.screen == ActiveScreen.SERIES) {
+            ActiveScreen.SERIES
+        } else {
+            ActiveScreen.LIBRARY
+        }
         _uiState.update {
             it.copy(
                 screen = ActiveScreen.EDITOR,
+                editorReturnScreen = returnScreen,
                 editor = EditorState(
                     item = item,
                     draft = item.comicInfo,
@@ -565,6 +638,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setEditorSequentialPageRename(enabled: Boolean) {
         val ed = _uiState.value.editor ?: return
+        if (!enabled && (ed.hasPendingPageStructureChange || ed.pendingChapterRanges != null)) {
+            _uiState.update { state ->
+                state.copy(statusMessage = str(R.string.msg_pages_rename_locked_by_reorder))
+            }
+            return
+        }
         _uiState.update { state ->
             state.copy(
                 editor = ed.copy(pendingSequentialPageRename = enabled),
@@ -575,28 +654,118 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    suspend fun resolveAddedImages(uris: List<Uri>, startCounter: Int): List<PendingAddedPage> {
+        var counter = startCounter
+        return uris.map { uri ->
+            val (displayName, ext) = repo.resolveImageNameAndExtension(uri)
+            val key = "__added__${counter++}$ext"
+            PendingAddedPage(key = key, uri = uri, displayName = displayName)
+        }
+    }
+
+    fun applyEditorPageStructure(
+        nextPageKeys: List<String>,
+        newlyAddedPages: Map<String, PendingAddedPage>,
+    ) {
+        val ed = _uiState.value.editor ?: return
+        if (nextPageKeys.isEmpty()) return
+        val prevKeys = ed.effectivePageNames
+        val prevIndexByKey = prevKeys.withIndex().associate { (idx, key) -> key to idx }
+        val slotSourceIndices = nextPageKeys.map { prevIndexByKey[it] }
+        val remappedPages = PageBatchHelper.remapPagesForSlots(
+            existing = ed.draft.pages,
+            previousPageCount = prevKeys.size,
+            slotSourceIndices = slotSourceIndices,
+        )
+        val mergedAdded = (ed.pendingAddedPages + newlyAddedPages).filterKeys { it in nextPageKeys }
+        val effectivePendingKeys = if (nextPageKeys == ed.pageNames && mergedAdded.isEmpty()) {
+            null
+        } else {
+            nextPageKeys
+        }
+        val nextDraft = ed.draft.copy(
+            pageCount = nextPageKeys.size,
+            pages = remappedPages,
+        )
+        _uiState.update { state ->
+            state.copy(
+                editor = ed.copy(
+                    draft = nextDraft,
+                    pendingPageKeys = effectivePendingKeys,
+                    pendingAddedPages = mergedAdded,
+                    pendingSequentialPageRename = ed.pendingSequentialPageRename || effectivePendingKeys != null,
+                    isDirty = true,
+                ),
+                statusMessage = str(R.string.msg_pages_reorder_queued),
+            )
+        }
+    }
+
+    fun applyEditorChapterRanges(chapterRanges: List<ChapterPageRange>) {
+        val ed = _uiState.value.editor ?: return
+        val originalChapters = CbzArchive.parseExistingChapterRanges(ed.pageNames)
+        val nextChapters = if (chapterRanges == originalChapters) null else chapterRanges
+        _uiState.update { state ->
+            state.copy(
+                editor = ed.copy(
+                    pendingChapterRanges = nextChapters,
+                    pendingSequentialPageRename = ed.pendingSequentialPageRename || nextChapters != null,
+                    isDirty = ed.isDirty || nextChapters != null,
+                ),
+                statusMessage = str(R.string.msg_pages_chapters_queued),
+            )
+        }
+    }
+
     fun notifyPagesAlreadySequential() {
         _uiState.update { it.copy(statusMessage = str(R.string.msg_pages_already_sequential)) }
     }
 
     fun saveEditorComicInfo(navigateBackAfterSave: Boolean = false) {
         val ed = _uiState.value.editor ?: return
-        val renameMap = if (ed.pendingSequentialPageRename) {
-            CbzArchive.planSequentialPageRenames(ed.pageNames).toMap()
+        val hasStructureOrRename = ed.pendingSequentialPageRename ||
+            ed.hasPendingPageStructureChange ||
+            ed.pendingChapterRanges != null
+        val plannedPairs = if (hasStructureOrRename) {
+            CbzArchive.planSequentialPageRenames(ed.effectivePageNames, ed.effectiveChapterRanges)
         } else {
-            emptyMap()
+            emptyList()
         }
+        val keptOriginalKeys = ed.effectivePageNames.filterNot { it in ed.pendingAddedPages }.toSet()
+        val removeEntryNames = if (ed.hasPendingPageStructureChange) {
+            ed.pageNames.filterNot { it in keptOriginalKeys }.toSet()
+        } else {
+            emptySet()
+        }
+        val renameMap = plannedPairs
+            .filter { (src, _) -> src !in ed.pendingAddedPages }
+            .toMap()
+        val addEntryUris = plannedPairs
+            .mapNotNull { (src, dst) -> ed.pendingAddedPages[src]?.let { dst to it.uri } }
+            .toMap()
+        val archiveStructureChanged = renameMap.isNotEmpty() || removeEntryNames.isNotEmpty() || addEntryUris.isNotEmpty()
         viewModelScope.launch {
             _uiState.update {
                 it.copy(progress = ProgressState(str(R.string.progress_saving_compressing), detail = ed.item.displayName))
             }
             runCatching {
+                val settings = _uiState.value.settings
+                val addEntriesLevel = if (settings.zipCompressionLevel >= 0) {
+                    settings.zipCompressionLevel
+                } else if (settings.compressAddedImages) {
+                    settings.lastCompressionSliderLevel.coerceIn(0, 9)
+                } else {
+                    0
+                }
                 val res = repo.saveComicInfo(
                     uri = ed.item.uri,
                     comicInfo = ed.draft,
-                    compressionLevel = _uiState.value.settings.zipCompressionLevel,
+                    compressionLevel = settings.zipCompressionLevel,
                     entryRenames = renameMap,
-                    skipInefficientCompression = _uiState.value.settings.skipInefficientCompression,
+                    removeEntryNames = removeEntryNames,
+                    addEntryUris = addEntryUris,
+                    addEntriesCompressionLevel = addEntriesLevel,
+                    skipInefficientCompression = settings.skipInefficientCompression,
                 ) { done, total ->
                     _uiState.update { s ->
                         s.copy(
@@ -609,7 +778,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }
-                if (renameMap.isNotEmpty() || navigateBackAfterSave) {
+                if (archiveStructureChanged) {
+                    evictCachedCoverThumbnail(ed.item.uri, ed.item.coverEntryName)
+                }
+                if (archiveStructureChanged || navigateBackAfterSave) {
                     repo.closeEditorSession()
                 }
                 val refreshed = repo.inspectUri(
@@ -618,9 +790,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     parentDocId = ed.item.parentDocId,
                     relativeFolder = ed.item.relativeFolder,
                 )
-                val updatedPageNames = if (renameMap.isNotEmpty() && !navigateBackAfterSave) {
+                val updatedPageNames = if (archiveStructureChanged && !navigateBackAfterSave) {
                     runCatching { repo.loadPageNames(ed.item.uri) }.getOrElse { ed.displayedPageNames }
-                } else if (renameMap.isNotEmpty()) {
+                } else if (archiveStructureChanged) {
                     ed.displayedPageNames
                 } else {
                     ed.pageNames
@@ -629,13 +801,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.onSuccess { (res, refreshed, updatedPageNames) ->
                 _uiState.update { state ->
                     state.copy(
-                        screen = if (navigateBackAfterSave) ActiveScreen.LIBRARY else state.screen,
+                        screen = if (navigateBackAfterSave) state.editorReturnScreen else state.screen,
                         items = sortLibraryItems(state.items.map { if (it.uri == refreshed.uri) refreshed else it }),
                         editor = ed.copy(
                             item = refreshed,
                             draft = refreshed.comicInfo,
                             pageNames = updatedPageNames,
                             pendingSequentialPageRename = false,
+                            pendingPageKeys = null,
+                            pendingAddedPages = emptyMap(),
+                            pendingChapterRanges = null,
                             isDirty = false,
                         ),
                         progress = null,
@@ -725,11 +900,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    suspend fun loadPagePreview(uri: Uri, entryName: String): Bitmap? =
-        repo.loadPageBitmapUncached(uri, entryName, maxDimension = 1280)
+    suspend fun loadPagePreview(uri: Uri, entryName: String): Bitmap? {
+        val addedUri = _uiState.value.editor?.pendingAddedPages?.get(entryName)?.uri
+        return if (addedUri != null) {
+            repo.loadExternalImageBitmapUncached(addedUri, maxDimension = 1280)
+        } else {
+            repo.loadPageBitmapUncached(uri, entryName, maxDimension = 1280)
+        }
+    }
 
-    suspend fun loadPageListThumbnail(uri: Uri, entryName: String): Bitmap? =
-        repo.loadPageBitmapUncached(uri, entryName, maxDimension = 160)
+    suspend fun loadPageListThumbnail(uri: Uri, entryName: String): Bitmap? {
+        val addedUri = _uiState.value.editor?.pendingAddedPages?.get(entryName)?.uri
+        return if (addedUri != null) {
+            repo.loadExternalImageBitmapUncached(addedUri, maxDimension = 160)
+        } else {
+            repo.loadPageBitmapUncached(uri, entryName, maxDimension = 160)
+        }
+    }
+
+    suspend fun loadExternalImageThumbnail(uri: Uri): Bitmap? =
+        repo.loadExternalImageBitmapUncached(uri, maxDimension = 160)
 
     // --- External Folder Import (<path>/<folder_name>/<images> -> <folder_name>.cbz) ---
 
@@ -861,14 +1051,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(externalImport = null) }
 
         viewModelScope.launch {
+            batchCancelRequested.set(false)
             val existingNamesLower = runCatching {
                 repo.listExistingFileNamesLower(importState.destTreeUri)
             }.getOrDefault(mutableSetOf())
 
             val importedItems = mutableListOf<CbzDocumentItem>()
-            var lastError: String? = null
+            val failures = mutableListOf<BatchFailureItem>()
+            var cancelled = false
 
-            selectedCandidates.forEachIndexed { idx, candidate ->
+            for ((idx, candidate) in selectedCandidates.withIndex()) {
+                if (batchCancelRequested.get()) {
+                    cancelled = true
+                    break
+                }
                 _uiState.update {
                     it.copy(
                         progress = ProgressState(
@@ -876,6 +1072,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             detail = str(R.string.progress_preparing_cbz, candidate.folderName),
                             current = idx,
                             total = selectedCandidates.size,
+                            canCancel = true,
+                            cancelRequested = batchCancelRequested.get(),
                         ),
                     )
                 }
@@ -895,6 +1093,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                     detail = "${candidate.folderName}.cbz ($done/$total)",
                                     current = done,
                                     total = total,
+                                    canCancel = true,
+                                    cancelRequested = batchCancelRequested.get(),
                                 ),
                             )
                         }
@@ -902,7 +1102,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }.onSuccess { createdItem ->
                     importedItems += createdItem
                 }.onFailure { err ->
-                    lastError = err.localizedMessage ?: err.message
+                    failures += BatchFailureItem(candidate.folderName, formatErrorReason(err))
                 }
             }
 
@@ -927,8 +1127,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             val summaryMsg = buildString {
                 append(str(R.string.msg_import_complete, importedItems.size, selectedCandidates.size))
-                if (lastError != null && importedItems.size < selectedCandidates.size) {
-                    append(str(R.string.msg_import_partial_error, lastError ?: ""))
+                if (failures.isNotEmpty()) {
+                    append(" (${str(R.string.msg_batch_rename_failed, failures.size)})")
+                }
+                if (cancelled) {
+                    append(str(R.string.msg_batch_cancelled_suffix))
                 }
             }
 
@@ -941,6 +1144,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     currentFolderName = if (shouldAdoptDestAsLibrary) importState.destFolderName else it.currentFolderName,
                     items = mergedItems,
                     progress = null,
+                    batchFailureSummary = failures.takeIf { list -> list.isNotEmpty() }?.let { list ->
+                        BatchFailureSummary(
+                            title = str(R.string.batch_failures_title, str(R.string.batch_op_import), list.size),
+                            summary = summaryMsg,
+                            failures = list,
+                        )
+                    },
                     statusMessage = summaryMsg,
                 )
             }
@@ -954,10 +1164,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val targets = _uiState.value.selectedItems
         if (targets.isEmpty()) return
         viewModelScope.launch {
+            batchCancelRequested.set(false)
             val deletedUris = mutableSetOf<Uri>()
-            var failedCount = 0
+            val failures = mutableListOf<BatchFailureItem>()
+            var cancelled = false
 
-            targets.forEachIndexed { idx, item ->
+            for ((idx, item) in targets.withIndex()) {
+                if (batchCancelRequested.get()) {
+                    cancelled = true
+                    break
+                }
                 _uiState.update {
                     it.copy(
                         progress = ProgressState(
@@ -965,21 +1181,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             detail = item.displayName,
                             current = idx + 1,
                             total = targets.size,
+                            canCancel = true,
+                            cancelRequested = batchCancelRequested.get(),
                         ),
                     )
                 }
-                if (repo.deleteDocument(item.uri)) {
-                    deletedUris += item.uri
-                    evictCachedCoverThumbnail(item.uri, item.coverEntryName)
-                } else {
-                    failedCount++
-                }
+                runCatching { repo.deleteDocument(item.uri) }
+                    .onSuccess { deleted ->
+                        if (deleted) {
+                            deletedUris += item.uri
+                            evictCachedCoverThumbnail(item.uri, item.coverEntryName)
+                        } else {
+                            failures += BatchFailureItem(item.displayName, str(R.string.batch_fail_reason_delete))
+                        }
+                    }
+                    .onFailure { err ->
+                        failures += BatchFailureItem(item.displayName, formatErrorReason(err))
+                    }
             }
 
             val summaryMsg = buildString {
                 append(str(R.string.msg_batch_delete_done, deletedUris.size, targets.size))
-                if (failedCount > 0) {
-                    append(" (${str(R.string.msg_batch_rename_failed, failedCount)})")
+                if (failures.isNotEmpty()) {
+                    append(" (${str(R.string.msg_batch_rename_failed, failures.size)})")
+                }
+                if (cancelled) {
+                    append(str(R.string.msg_batch_cancelled_suffix))
                 }
             }
 
@@ -988,6 +1215,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     items = state.items.filterNot { it.uri in deletedUris },
                     selectedUris = emptySet(),
                     progress = null,
+                    batchFailureSummary = failures.takeIf { it.isNotEmpty() }?.let { list ->
+                        BatchFailureSummary(
+                            title = str(R.string.batch_failures_title, str(R.string.batch_op_delete), list.size),
+                            summary = summaryMsg,
+                            failures = list,
+                        )
+                    },
                     statusMessage = summaryMsg,
                 )
             }
@@ -999,7 +1233,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         targetLevel: Int,
         skipInefficientCompression: Boolean = _uiState.value.settings.skipInefficientCompression,
     ) {
-        val targets = _uiState.value.selectedItems
+        batchRecompressItems(
+            targets = _uiState.value.selectedItems,
+            targetLevel = targetLevel,
+            skipInefficientCompression = skipInefficientCompression,
+        )
+    }
+
+    fun batchRecompressItems(
+        targets: List<CbzDocumentItem>,
+        targetLevel: Int,
+        skipInefficientCompression: Boolean = _uiState.value.settings.skipInefficientCompression,
+    ) {
         if (targets.isEmpty()) return
         val clampedLevel = targetLevel.coerceIn(0, 9)
         val updatedSettings = _uiState.value.settings.copy(
@@ -1009,12 +1254,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefs.save(updatedSettings)
         _uiState.update { it.copy(settings = updatedSettings) }
         viewModelScope.launch {
+            batchCancelRequested.set(false)
             var beforeTotal = 0L
             var afterTotal = 0L
             var successCount = 0
+            val failures = mutableListOf<BatchFailureItem>()
+            var cancelled = false
             val updatedMap = _uiState.value.items.associateBy { it.uri }.toMutableMap()
 
-            targets.forEachIndexed { idx, item ->
+            for ((idx, item) in targets.withIndex()) {
+                if (batchCancelRequested.get()) {
+                    cancelled = true
+                    break
+                }
                 _uiState.update {
                     it.copy(
                         progress = ProgressState(
@@ -1022,6 +1274,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             detail = item.displayName,
                             current = idx + 1,
                             total = targets.size,
+                            canCancel = true,
+                            cancelRequested = batchCancelRequested.get(),
                         ),
                     )
                 }
@@ -1040,6 +1294,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         relativeFolder = item.relativeFolder,
                     )
                     successCount++
+                }.onFailure { err ->
+                    failures += BatchFailureItem(item.displayName, formatErrorReason(err))
+                }
+            }
+
+            val summaryMsg = buildString {
+                append(
+                    str(
+                        R.string.msg_batch_compress_done,
+                        successCount,
+                        targets.size,
+                        formatBytes(beforeTotal),
+                        formatBytes(afterTotal),
+                    ),
+                )
+                if (failures.isNotEmpty()) {
+                    append(" (${str(R.string.msg_batch_rename_failed, failures.size)})")
+                }
+                if (cancelled) {
+                    append(str(R.string.msg_batch_cancelled_suffix))
                 }
             }
 
@@ -1048,13 +1322,99 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     items = sortLibraryItems(it.items.map { item -> updatedMap[item.uri] ?: item }),
                     selectedUris = emptySet(),
                     progress = null,
-                    statusMessage = str(
-                        R.string.msg_batch_compress_done,
-                        successCount,
-                        targets.size,
-                        formatBytes(beforeTotal),
-                        formatBytes(afterTotal),
-                    ),
+                    batchFailureSummary = failures.takeIf { list -> list.isNotEmpty() }?.let { list ->
+                        BatchFailureSummary(
+                            title = str(R.string.batch_failures_title, str(R.string.batch_op_compress), list.size),
+                            summary = summaryMsg,
+                            failures = list,
+                        )
+                    },
+                    statusMessage = summaryMsg,
+                )
+            }
+            persistLibraryCacheIfEnabled(_uiState.value.items)
+        }
+    }
+
+    fun batchSaveSeriesEdits(
+        edits: List<Pair<CbzDocumentItem, ComicInfo>>,
+        nextSeriesName: String? = null,
+    ) {
+        val targets = edits.filter { (item, updated) -> updated != item.comicInfo }
+        if (targets.isEmpty()) return
+
+        viewModelScope.launch {
+            batchCancelRequested.set(false)
+            var successCount = 0
+            val failures = mutableListOf<BatchFailureItem>()
+            var cancelled = false
+            val updatedMap = _uiState.value.items.associateBy { it.uri }.toMutableMap()
+
+            for ((idx, pair) in targets.withIndex()) {
+                if (batchCancelRequested.get()) {
+                    cancelled = true
+                    break
+                }
+                val (item, updatedInfo) = pair
+                _uiState.update {
+                    it.copy(
+                        progress = ProgressState(
+                            title = str(R.string.progress_series_saving, idx + 1, targets.size),
+                            detail = item.displayName,
+                            current = idx + 1,
+                            total = targets.size,
+                            canCancel = true,
+                            cancelRequested = batchCancelRequested.get(),
+                        ),
+                    )
+                }
+                runCatching {
+                    repo.saveComicInfo(
+                        uri = item.uri,
+                        comicInfo = updatedInfo,
+                        compressionLevel = -1,
+                    )
+                    updatedMap[item.uri] = repo.inspectUri(
+                        uri = item.uri,
+                        knownName = item.displayName,
+                        parentDocId = item.parentDocId,
+                        relativeFolder = item.relativeFolder,
+                    )
+                    successCount++
+                }.onFailure { err ->
+                    failures += BatchFailureItem(item.displayName, formatErrorReason(err))
+                }
+            }
+
+            val summaryMsg = buildString {
+                append(str(R.string.msg_series_save_done, successCount, targets.size))
+                if (failures.isNotEmpty()) {
+                    append(" (${str(R.string.msg_batch_rename_failed, failures.size)})")
+                }
+                if (cancelled) {
+                    append(str(R.string.msg_batch_cancelled_suffix))
+                }
+            }
+
+            _uiState.update {
+                val updatedItems = sortLibraryItems(it.items.map { item -> updatedMap[item.uri] ?: item })
+                val resolvedSeriesName = if (nextSeriesName != null && successCount > 0) {
+                    nextSeriesName
+                } else {
+                    it.currentSeriesName
+                }
+                it.copy(
+                    items = updatedItems,
+                    currentSeriesName = resolvedSeriesName,
+                    progress = null,
+                    batchFailureSummary = failures.takeIf { list -> list.isNotEmpty() }?.let { list ->
+                        BatchFailureSummary(
+                            title = str(R.string.batch_failures_title, str(R.string.batch_op_series_save), list.size),
+                            summary = summaryMsg,
+                            failures = list,
+                        )
+                    },
+                    statusMessage = summaryMsg,
                 )
             }
             persistLibraryCacheIfEnabled(_uiState.value.items)
@@ -1074,10 +1434,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(settings = updatedSettings) }
         }
         viewModelScope.launch {
+            batchCancelRequested.set(false)
             var successCount = 0
+            val failures = mutableListOf<BatchFailureItem>()
+            var cancelled = false
             val updatedMap = _uiState.value.items.associateBy { it.uri }.toMutableMap()
 
-            targets.forEachIndexed { idx, item ->
+            for ((idx, item) in targets.withIndex()) {
+                if (batchCancelRequested.get()) {
+                    cancelled = true
+                    break
+                }
                 _uiState.update {
                     it.copy(
                         progress = ProgressState(
@@ -1085,6 +1452,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             detail = item.displayName,
                             current = idx + 1,
                             total = targets.size,
+                            canCancel = true,
+                            cancelRequested = batchCancelRequested.get(),
                         ),
                     )
                 }
@@ -1103,6 +1472,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         relativeFolder = item.relativeFolder,
                     )
                     successCount++
+                }.onFailure { err ->
+                    failures += BatchFailureItem(item.displayName, formatErrorReason(err))
+                }
+            }
+
+            val summaryMsg = buildString {
+                append(str(R.string.msg_batch_tags_done, successCount, targets.size))
+                if (failures.isNotEmpty()) {
+                    append(" (${str(R.string.msg_batch_rename_failed, failures.size)})")
+                }
+                if (cancelled) {
+                    append(str(R.string.msg_batch_cancelled_suffix))
                 }
             }
 
@@ -1111,7 +1492,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     items = sortLibraryItems(it.items.map { item -> updatedMap[item.uri] ?: item }),
                     selectedUris = emptySet(),
                     progress = null,
-                    statusMessage = str(R.string.msg_batch_tags_done, successCount, targets.size),
+                    batchFailureSummary = failures.takeIf { list -> list.isNotEmpty() }?.let { list ->
+                        BatchFailureSummary(
+                            title = str(R.string.batch_failures_title, str(R.string.batch_op_tags), list.size),
+                            summary = summaryMsg,
+                            failures = list,
+                        )
+                    },
+                    statusMessage = summaryMsg,
                 )
             }
             persistLibraryCacheIfEnabled(_uiState.value.items)
@@ -1131,10 +1519,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(settings = updatedSettings) }
         }
         viewModelScope.launch {
+            batchCancelRequested.set(false)
             var successCount = 0
+            val failures = mutableListOf<BatchFailureItem>()
+            var cancelled = false
             val updatedMap = _uiState.value.items.associateBy { it.uri }.toMutableMap()
 
-            targets.forEachIndexed { idx, item ->
+            for ((idx, item) in targets.withIndex()) {
+                if (batchCancelRequested.get()) {
+                    cancelled = true
+                    break
+                }
                 _uiState.update {
                     it.copy(
                         progress = ProgressState(
@@ -1142,6 +1537,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             detail = item.displayName,
                             current = idx + 1,
                             total = targets.size,
+                            canCancel = true,
+                            cancelRequested = batchCancelRequested.get(),
                         ),
                     )
                 }
@@ -1160,6 +1557,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         relativeFolder = item.relativeFolder,
                     )
                     successCount++
+                }.onFailure { err ->
+                    failures += BatchFailureItem(item.displayName, formatErrorReason(err))
+                }
+            }
+
+            val summaryMsg = buildString {
+                append(str(R.string.msg_batch_parse_done, successCount, targets.size))
+                if (failures.isNotEmpty()) {
+                    append(" (${str(R.string.msg_batch_rename_failed, failures.size)})")
+                }
+                if (cancelled) {
+                    append(str(R.string.msg_batch_cancelled_suffix))
                 }
             }
 
@@ -1168,7 +1577,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     items = sortLibraryItems(it.items.map { item -> updatedMap[item.uri] ?: item }),
                     selectedUris = emptySet(),
                     progress = null,
-                    statusMessage = str(R.string.msg_batch_parse_done, successCount, targets.size),
+                    batchFailureSummary = failures.takeIf { list -> list.isNotEmpty() }?.let { list ->
+                        BatchFailureSummary(
+                            title = str(R.string.batch_failures_title, str(R.string.batch_op_parse), list.size),
+                            summary = summaryMsg,
+                            failures = list,
+                        )
+                    },
+                    statusMessage = summaryMsg,
                 )
             }
             persistLibraryCacheIfEnabled(_uiState.value.items)
@@ -1181,7 +1597,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         smartCleanup: Boolean,
         useTitleForOneshot: Boolean,
     ) {
-        val targets = _uiState.value.selectedItems
+        batchRenameItems(
+            targets = _uiState.value.selectedItems,
+            template = template,
+            issuePadding = issuePadding,
+            smartCleanup = smartCleanup,
+            useTitleForOneshot = useTitleForOneshot,
+        )
+    }
+
+    fun batchRenameItems(
+        targets: List<CbzDocumentItem>,
+        template: String,
+        issuePadding: Int,
+        smartCleanup: Boolean,
+        useTitleForOneshot: Boolean,
+    ) {
         if (targets.isEmpty()) return
         val updatedSettings = _uiState.value.settings.copy(
             renameTemplate = template,
@@ -1192,9 +1623,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefs.save(updatedSettings)
         _uiState.update { it.copy(settings = updatedSettings) }
         viewModelScope.launch {
+            batchCancelRequested.set(false)
             var renamedCount = 0
             var skippedCount = 0
-            var failedCount = 0
+            val failures = mutableListOf<BatchFailureItem>()
+            var cancelled = false
             val currentItems = _uiState.value.items.toMutableList()
 
             val rootTreeUri = _uiState.value.settings.lastFolderUri
@@ -1214,10 +1647,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
-            targets.forEachIndexed { idx, item ->
+            for ((idx, item) in targets.withIndex()) {
+                if (batchCancelRequested.get()) {
+                    cancelled = true
+                    break
+                }
                 if (!FileRenamer.hasMetadataForTemplate(item.comicInfo, template, useTitleForOneshot)) {
                     skippedCount++
-                    return@forEachIndexed
+                    continue
                 }
 
                 val desiredName = FileRenamer.formatFilename(
@@ -1229,7 +1666,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 if (desiredName == item.displayName) {
                     skippedCount++
-                    return@forEachIndexed
+                    continue
                 }
 
                 val existingNamesLower = existingNamesFor(item)
@@ -1244,11 +1681,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             detail = "${item.displayName} → $targetName",
                             current = idx + 1,
                             total = targets.size,
+                            canCancel = true,
+                            cancelRequested = batchCancelRequested.get(),
                         ),
                     )
                 }
 
-                val renamed = repo.renameDocument(item.uri, targetName)
+                val renamed = runCatching { repo.renameDocument(item.uri, targetName) }
+                    .onFailure { err ->
+                        existingNamesLower.add(oldLower)
+                        failures += BatchFailureItem(item.displayName, formatErrorReason(err))
+                    }
+                    .getOrNull()
                 if (renamed != null) {
                     val (newUri, actualName) = renamed
                     existingNamesLower.add(actualName.lowercase(Locale.US))
@@ -1258,9 +1702,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     moveCachedCoverThumbnail(item.uri, newUri, item.coverEntryName)
                     renamedCount++
-                } else {
+                } else if (failures.lastOrNull()?.name != item.displayName) {
                     existingNamesLower.add(oldLower)
-                    failedCount++
+                    failures += BatchFailureItem(item.displayName, str(R.string.batch_fail_reason_rename))
                 }
             }
 
@@ -1270,10 +1714,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 append(str(R.string.msg_batch_rename_done, renamedCount, targets.size))
                 val extras = buildList {
                     if (skippedCount > 0) add(str(R.string.msg_batch_rename_skipped, skippedCount))
-                    if (failedCount > 0) add(str(R.string.msg_batch_rename_failed, failedCount))
+                    if (failures.isNotEmpty()) add(str(R.string.msg_batch_rename_failed, failures.size))
                 }
                 if (extras.isNotEmpty()) {
                     append(" (${extras.joinToString(", ")})")
+                }
+                if (cancelled) {
+                    append(str(R.string.msg_batch_cancelled_suffix))
                 }
             }
 
@@ -1282,6 +1729,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     items = currentItems,
                     selectedUris = emptySet(),
                     progress = null,
+                    batchFailureSummary = failures.takeIf { list -> list.isNotEmpty() }?.let { list ->
+                        BatchFailureSummary(
+                            title = str(R.string.batch_failures_title, str(R.string.batch_op_rename), list.size),
+                            summary = summaryMsg,
+                            failures = list,
+                        )
+                    },
                     statusMessage = summaryMsg,
                 )
             }

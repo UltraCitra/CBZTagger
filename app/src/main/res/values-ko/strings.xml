@@ -17,6 +17,8 @@
     <string name="action_deselect_all">전체 해제</string>
     <string name="action_exit">종료</string>
     <string name="action_proceed">진행</string>
+    <string name="action_yes">예</string>
+    <string name="action_no">아니오</string>
     <string name="action_rename">이름 변경</string>
 
     <!-- MainActivity dialogs -->
@@ -30,9 +32,59 @@
 
     <!-- LibraryScreen -->
     <string name="library_selected_count">%1$d개 선택됨</string>
-    <string name="library_default_compression">기본 압축: %1$s</string>
-    <string name="library_cd_open_folder">폴더 열기</string>
-    <string name="library_cd_add_files">CBZ 파일 추가</string>
+    <string name="library_cd_series">시리즈 관리</string>
+    <string name="series_title">시리즈 관리</string>
+    <string name="series_unassigned_title">시리즈 미지정</string>
+    <string name="series_count_subtitle">%1$d개 시리즈</string>
+    <string name="series_count_subtitle_with_unassigned">%1$d개 시리즈 · 미지정 %2$d권</string>
+    <string name="series_unassigned_count_subtitle">미지정 %1$d권</string>
+    <string name="series_empty">라이브러리에 등록된 작품이 없습니다.</string>
+    <string name="series_cd_toolbox">시리즈 도구</string>
+    <string name="series_cd_move_book">시리즈 이동 또는 제외</string>
+    <string name="series_toolbox_title">시리즈 도구</string>
+    <string name="series_tool_edit_common">시리즈 메타데이터 일괄 편집</string>
+    <string name="series_tool_fill_titles">제목 일괄 지정 (시리즈 + 번호)</string>
+    <string name="series_tool_assign_numbers">권호(Number) 순서 지정</string>
+    <string name="series_tool_batch_rename">시리즈 일괄 파일명 정리</string>
+    <string name="series_tool_batch_compress">시리즈 일괄 ZIP 압축</string>
+    <string name="series_rename_save_first">파일명을 정리하기 전에 먼저 변경사항을 저장해 주세요.</string>
+    <string name="series_compress_save_first">압축하기 전에 먼저 변경사항을 저장해 주세요.</string>
+    <string name="series_reorder_cd_sort_filename">파일명 순 정렬</string>
+    <string name="series_reorder_sorted_by_filename">파일명 순으로 정렬했습니다.</string>
+    <string name="series_badge_duplicate_number">%1$d권 중복</string>
+    <string name="series_reorder_start_hint">1</string>
+    <string name="series_common_title">시리즈 공통 메타데이터</string>
+    <string name="series_common_desc">수정한 항목만 시리즈 전체 작품에 반영됩니다. 비워 둔 혼합 항목은 각 작품의 기존 값을 유지합니다.</string>
+    <string name="series_common_merge_notice">기존 시리즈 \"%1$s\"에 병합됩니다.</string>
+    <string name="series_common_fill_count">%1$d권 입력</string>
+    <string name="series_common_mixed_placeholder">혼합됨 (유지)</string>
+    <string name="series_move_book_title">시리즈 이동 / 제외</string>
+    <string name="series_assign_book_title">시리즈에 편입</string>
+    <string name="series_batch_move_title">선택 작품 이동 / 제외 (%1$d권)</string>
+    <string name="series_batch_assign_title">선택 작품 시리즈 편입 (%1$d권)</string>
+    <string name="series_batch_move_btn">이동/제외</string>
+    <string name="series_batch_assign_btn">편입</string>
+    <string name="series_assign_all_title">미지정 작품 일괄 시리즈 지정</string>
+    <string name="series_assign_all_desc">시리즈 미지정 작품 %1$d권을 새 시리즈나 기존 시리즈에 한 번에 편입합니다.</string>
+    <string name="series_move_target_label">대상 시리즈</string>
+    <string name="series_move_existing_label">기존 시리즈 선택</string>
+    <string name="series_move_pending_badge">임시</string>
+    <string name="series_action_exclude">시리즈에서 제외</string>
+    <string name="series_badge_excluded">제외 예정</string>
+    <string name="series_badge_moved_to">→ %1$s</string>
+    <string name="series_unsaved_changes_message">%1$d권의 변경사항이 아직 저장되지 않았습니다. 저장하고 나가시겠습니까?</string>
+    <string name="series_reorder_title">권호 순서 지정</string>
+    <string name="series_reorder_subtitle">변경 %1$d권</string>
+    <string name="series_reorder_half_label">0.5권</string>
+    <string name="series_reorder_cd_drag">드래그하여 순서 변경</string>
+    <string name="series_reorder_cd_move_up">위로 이동</string>
+    <string name="series_reorder_cd_move_down">아래로 이동</string>
+    <string name="series_pending_changes_subtitle">%1$d권 · 미저장 %2$d권</string>
+    <string name="series_fill_titles_overwrite">기존 제목 덮어쓰기</string>
+    <string name="series_fill_titles_target_count">변경 대상: %1$d권</string>
+    <string name="series_fill_titles_none">변경할 작품이 없습니다.</string>
+    <string name="series_fill_titles_confirm">적용</string>
+    <string name="library_cd_add_files">CBZ 파일 열기</string>
     <string name="library_cd_import_external">외부 파일 불러오기</string>
     <string name="library_cd_settings">설정</string>
     <string name="library_cd_delete_selected">선택한 파일 삭제</string>
@@ -42,10 +94,11 @@
     <string name="library_nav_batch_rename">일괄 리네임</string>
     <string name="library_batch_actions_btn">작업</string>
     <string name="library_batch_actions_title">일괄 작업 (%1$d개)</string>
+    <string name="library_tools_title">도구</string>
     <string name="library_empty_title">오프라인 CBZ 태그 &amp; 압축 도구</string>
     <string name="library_empty_desc">폴더 또는 CBZ 파일을 열어 ComicInfo.xml 태그를 편집하고 ZIP 압축 단계를 조절하세요.</string>
     <string name="library_btn_open_folder">CBZ 폴더 열기</string>
-    <string name="library_btn_pick_files">CBZ 파일 선택</string>
+    <string name="library_btn_pick_files">CBZ 파일 열기</string>
     <string name="library_btn_import_external">외부 폴더에서 CBZ 불러오기</string>
     <string name="library_no_tags">태그 없음</string>
     <string name="no_metadata">메타데이터 부족</string>
@@ -152,6 +205,37 @@
     <string name="pages_chip_fill_story">빈 페이지 일괄 Story (%1$d)</string>
     <string name="pages_chip_renumber_files">파일명 순번 정리</string>
     <string name="pages_chip_renumber_files_pending">✓ 파일명 순번 정리 (예정)</string>
+    <string name="pages_chip_reorder_pages">페이지 순서 변경</string>
+    <string name="pages_chip_chapters">챕터 관리</string>
+    <string name="pages_chapters_require_renumber_desc">이미지 파일명에 챕터 접두사를 붙이려면 파일명 순번 정리가 선행되어야 합니다. 진행하시겠습니까?</string>
+    <string name="pages_reorder_require_renumber_title">페이지 순서 변경</string>
+    <string name="pages_reorder_require_renumber_desc">이미지 순서를 변경하려면 파일명 순번 정리가 선행되어야 합니다. 진행하시겠습니까?</string>
+    <string name="pages_reorder_save_count">저장 (%1$d)</string>
+    <string name="pages_reorder_remove_count">제거 (%1$d)</string>
+    <string name="pages_reorder_cd_add_images">이미지 파일 추가</string>
+    <string name="pages_reorder_cd_remove_images">이미지 파일 제거</string>
+    <string name="pages_reorder_remove_min_one">CBZ에는 최소 1장의 이미지가 남아 있어야 합니다.</string>
+    <string name="pages_reorder_added_label">신규 · %1$s</string>
+    <string name="pages_reorder_origin_label">기존 #%1$d</string>
+    <string name="pages_reorder_cd_drag">드래그하여 순서 변경</string>
+    <string name="pages_reorder_cd_move_up">한 칸 위로 이동</string>
+    <string name="pages_reorder_cd_move_down">한 칸 아래로 이동</string>
+    <string name="pages_reorder_cd_select_target">이동할 페이지 선택</string>
+    <string name="pages_reorder_move_title">#%1$d 페이지 이동</string>
+    <string name="pages_reorder_move_input_label">목표 페이지 (1–%1$d)</string>
+    <string name="pages_reorder_move_confirm">이동</string>
+    <string name="pages_chapters_title">챕터 관리</string>
+    <string name="pages_chapters_desc">지정한 페이지 범위의 파일명 앞에 챕터 번호 접두사(예: 01_)를 붙입니다.</string>
+    <string name="pages_chapters_empty">지정된 챕터가 없습니다. 아래 추가로 챕터를 등록하세요.</string>
+    <string name="pages_chapters_label">%1$d화</string>
+    <string name="pages_chapters_start_placeholder">시작</string>
+    <string name="pages_chapters_end_placeholder">끝</string>
+    <string name="pages_chapters_pick_start_title">%1$d화 시작 페이지</string>
+    <string name="pages_chapters_pick_end_title">%1$d화 끝 페이지</string>
+    <string name="pages_chapters_input_range_label">페이지 (%1$d–%2$d)</string>
+    <string name="pages_chapters_error_incomplete">시작과 끝 페이지를 모두 입력해 주세요 (끝은 시작보다 커야 합니다).</string>
+    <string name="pages_chapters_error_overlap">챕터 페이지 범위가 서로 겹칠 수 없습니다.</string>
+    <string name="pages_chapters_cd_remove">챕터 삭제</string>
     <string name="pages_renumber_dialog_title">페이지 파일명 순번 정리</string>
     <string name="pages_renumber_dialog_desc">CBZ 내부의 전체 %1$d장 이미지 파일명을 현재 페이지 순서대로 000, 001, 002… 형식으로 일괄 변경합니다. (확장자 유지 · 하단 \'태그 저장\' 시 반영)</string>
     <string name="pages_renumber_dialog_question">계속 진행하시겠습니까?</string>
@@ -189,6 +273,7 @@
     <string name="batch_bookmark_title">북마크 지정 (1 ~ %1$dp)</string>
     <string name="batch_bookmark_empty">지정된 북마크가 없습니다. 아래 + 버튼으로 북마크를 추가하세요.</string>
     <string name="batch_bookmark_invalid_page">페이지 번호는 1 ~ %1$d 사이여야 합니다.</string>
+    <string name="batch_bookmark_duplicate_message">중복된 페이지가 있어 저장할 수 없습니다 (%1$s).</string>
     <string name="batch_bookmark_cd_add">북마크 추가</string>
     <string name="batch_bookmark_cd_remove">북마크 삭제</string>
 
@@ -220,11 +305,7 @@
     <string name="author_writer_label">글작가</string>
 
     <!-- CompressionControls -->
-    <string name="zip_section_label">ZIP 압축</string>
     <string name="zip_level_value">압축 단계: %1$d</string>
-    <string name="zip_mode_keep">기존 유지</string>
-    <string name="zip_mode_compress">압축</string>
-    <string name="zip_keep_desc">기존 이미지의 압축 방식을 그대로 유지하고 ComicInfo.xml 태그만 빠르게 갱신합니다.</string>
     <string name="zip_slider_desc">0은 무압축(Store)으로 로딩이 가장 빠르며, 1~9는 Deflate 압축으로 단계가 높을수록 압축률이 높아지는 대신 저장 시간이 길어집니다.\n(비효율 확장자는 압축 시 더 작아질 때만 압축)</string>
     <string name="zip_skip_inefficient_title">비효율 확장자 압축 건너뛰기</string>
     <string name="zip_skip_inefficient_desc">webp, gif, avif 등의 압축 시도를 생략하고 바로 무압축(Store)으로 저장해 속도를 높입니다.</string>
@@ -232,7 +313,13 @@
     <!-- SettingsScreen -->
     <string name="settings_title">설정</string>
     <string name="settings_zip_title">기본 ZIP 압축 단계</string>
-    <string name="settings_zip_desc">태그를 저장할 때 적용할 기본 ZIP 압축 옵션입니다.</string>
+    <string name="settings_zip_recompress_on_save_title">저장 시 매번 재압축</string>
+    <string name="settings_zip_recompress_on_save_desc">끄면 이미지 재압축 없이 태그만 빠르게 기록합니다. 켤 경우 매 저장마다 아래 압축 레벨로 다시 압축합니다.</string>
+    <string name="settings_zip_compress_added_title">CBZ에 이미지 추가 시 바로 압축</string>
+    <string name="settings_zip_compress_added_desc">새로 추가한 이미지를 무압축(Store) 대신 아래 압축 레벨로 압축해 저장합니다.</string>
+    <string name="settings_zip_detail_toggle">압축 세부 설정 (레벨 %1$d)</string>
+    <string name="settings_library_folder_title">라이브러리 경로</string>
+    <string name="settings_external_section_title">외부 파일 불러오기 설정</string>
     <string name="settings_external_title">외부 파일 불러오기 경로</string>
     <string name="settings_external_desc">&lt;설정된 경로&gt;/&lt;폴더명&gt;/&lt;이미지 파일들&gt; 구조의 폴더를 &lt;폴더명&gt;.cbz로 불러옵니다.</string>
     <string name="settings_external_unset">설정되지 않음</string>
@@ -246,7 +333,7 @@
     <string name="settings_flatten_library_title">모든 책을 하나의 목록으로 보기</string>
     <string name="settings_flatten_library_desc">켜면 폴더 구분 없이 모든 CBZ 파일을 한 목록에 표시합니다. 끄면 폴더 구조대로 탐색합니다.</string>
     <string name="library_folder_up">상위 폴더</string>
-    <string name="library_folder_root">전체</string>
+    <string name="library_folder_root">라이브러리</string>
     <string name="library_folder_book_count">%1$d권</string>
     <string name="library_folder_summary_with_subfolders">폴더 %1$d개 · %2$d권</string>
     <string name="settings_library_cache_title">라이브러리 캐시 허용</string>
@@ -299,12 +386,6 @@
     <string name="page_type_other">기타 (Other)</string>
     <string name="page_type_deleted">삭제됨 (Deleted)</string>
 
-    <string name="compression_opt_keep">기존 유지 (재압축 안 함)</string>
-    <string name="compression_opt_store">0 - 무압축 (Store)</string>
-    <string name="compression_opt_1">1 - 가장 빠름</string>
-    <string name="compression_opt_6">6 - 보통 (기본 Deflate)</string>
-    <string name="compression_opt_9">9 - 최대 압축</string>
-    <string name="compression_opt_n">%1$d</string>
 
     <string name="compression_summary_store">Store</string>
     <string name="compression_summary_mixed">Store/Deflate</string>
@@ -322,8 +403,6 @@
     <string name="msg_folder_loaded">CBZ %1$d개 파일을 불러왔습니다.</string>
     <string name="msg_cache_cleared">캐시를 삭제했습니다.</string>
     <string name="msg_folder_open_failed">폴더 열기 실패: %1$s</string>
-    <string name="progress_reading_files">CBZ 파일 읽는 중…</string>
-    <string name="msg_files_added">CBZ %1$d개 파일을 추가했습니다.</string>
     <string name="progress_opening_file">CBZ 파일 여는 중…</string>
     <string name="msg_file_open_failed">파일 열기 실패: %1$s</string>
     <string name="msg_filename_parsed">파일명에서 시리즈/권수/연도를 추출했습니다.</string>
@@ -339,6 +418,9 @@
     <string name="msg_rename_failed">파일 이름 변경 실패 (권한 또는 동일 파일명 존재)</string>
     <string name="msg_pages_rename_queued">저장 시 이미지 파일명이 000, 001, 002… 순서로 변경됩니다.</string>
     <string name="msg_pages_rename_cancelled">페이지 파일명 순번 정리가 취소되었습니다.</string>
+    <string name="msg_pages_rename_locked_by_reorder">페이지 순서 변경이 대기 중이므로 파일명 순번 정리를 해제할 수 없습니다.</string>
+    <string name="msg_pages_reorder_queued">페이지 순서가 임시 반영되었습니다. 태그 저장 시 CBZ에 기록됩니다.</string>
+    <string name="msg_pages_chapters_queued">챕터 접두사가 임시 반영되었습니다. 태그 저장 시 CBZ에 기록됩니다.</string>
     <string name="msg_pages_already_sequential">이미 000, 001, 002… 순서로 정리되어 있습니다.</string>
     <string name="external_folder_fallback">외부 폴더</string>
     <string name="selected_folder_fallback">선택된 폴더</string>
@@ -350,7 +432,6 @@
     <string name="progress_importing_external">외부 파일 불러오는 중 (%1$d/%2$d)</string>
     <string name="progress_preparing_cbz">%1$s.cbz 준비 중…</string>
     <string name="msg_import_complete">외부 불러오기 완료: %1$d/%2$d개 (무압축 보관)</string>
-    <string name="msg_import_partial_error"> · 일부 오류: %1$s</string>
     <string name="progress_batch_deleting">파일 삭제 중 (%1$d/%2$d)</string>
     <string name="msg_batch_delete_done">파일 삭제 완료: %1$d/%2$d개</string>
     <string name="progress_batch_compressing">일괄 압축 중 (%1$d/%2$d)</string>
@@ -363,6 +444,22 @@
     <string name="msg_batch_rename_done">일괄 이름 변경 완료: %1$d/%2$d개</string>
     <string name="msg_batch_rename_skipped">건너뜀 %1$d</string>
     <string name="msg_batch_rename_failed">실패 %1$d</string>
+    <string name="batch_cancelling">중단 중…</string>
+    <string name="batch_cancel_after_current">현재 파일 완료 후 중단됩니다…</string>
+    <string name="msg_batch_cancelled_suffix"> · 중단됨</string>
+    <string name="batch_failures_title">%1$s 실패 내역 (%2$d건)</string>
+    <string name="batch_op_import">외부 불러오기</string>
+    <string name="batch_op_delete">일괄 삭제</string>
+    <string name="batch_op_compress">일괄 압축</string>
+    <string name="batch_op_tags">일괄 태그 저장</string>
+    <string name="batch_op_parse">일괄 파일명 파싱</string>
+    <string name="batch_op_rename">일괄 이름 변경</string>
+    <string name="batch_op_series_save">시리즈 일괄 저장</string>
+    <string name="progress_series_saving">시리즈 변경사항 저장 중 (%1$d/%2$d)</string>
+    <string name="msg_series_save_done">시리즈 변경사항 저장 완료: %1$d/%2$d개</string>
+    <string name="batch_fail_reason_delete">파일을 삭제할 수 없습니다.</string>
+    <string name="batch_fail_reason_rename">파일 이름을 변경할 수 없습니다 (권한 부족 또는 동일 파일명 존재).</string>
+    <string name="batch_fail_reason_unknown">알 수 없는 오류가 발생했습니다.</string>
 
     <string name="err_cannot_open_file">파일을 열 수 없습니다: %1$s</string>
     <string name="err_no_images_in_folder">\'%1$s\' 폴더에 불러올 이미지가 없습니다.</string>

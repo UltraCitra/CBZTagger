@@ -109,6 +109,8 @@ internal fun PagesTab(
     onSetSequentialPageRename: (Boolean) -> Unit,
     onNotifyPagesAlreadySequential: () -> Unit,
     onOpenBatchBookmark: () -> Unit,
+    onEnterPageReorderMode: () -> Unit,
+    onOpenChapterManager: () -> Unit,
     onPreviewClick: (Int) -> Unit,
 ) {
     if (pageNames.isEmpty()) {
@@ -134,7 +136,23 @@ internal fun PagesTab(
     var showEInkBatchControlsDialog by remember { mutableStateOf(false) }
     var attrDialogPageIndex by remember { mutableStateOf<Int?>(null) }
     var showSequentialRenameDialog by remember { mutableStateOf(false) }
+    var pendingRenumberAction by remember { mutableStateOf<String?>(null) }
     var bookmarkDialogPageIndex by remember { mutableStateOf<Int?>(null) }
+
+    val tryEnterPageReorder: () -> Unit = {
+        if (!pendingSequentialPageRename && CbzArchive.needsSequentialPageRename(pageNames)) {
+            pendingRenumberAction = "reorder"
+        } else {
+            onEnterPageReorderMode()
+        }
+    }
+    val tryOpenChapterManager: () -> Unit = {
+        if (!pendingSequentialPageRename && CbzArchive.needsSequentialPageRename(pageNames)) {
+            pendingRenumberAction = "chapters"
+        } else {
+            onOpenChapterManager()
+        }
+    }
 
     val isEInk = LocalEInkMode.current
     Column(modifier = Modifier.fillMaxSize()) {
@@ -149,7 +167,7 @@ internal fun PagesTab(
                     targetState = batchMode,
                     transitionSpec = {
                         if (isEInk) {
-                            EnterTransition.None togetherWith ExitTransition.None
+                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
                         } else {
                             fadeIn(tween(180)) togetherWith fadeOut(tween(140))
                         }
@@ -342,6 +360,16 @@ internal fun PagesTab(
                                         ),
                                     )
                                 },
+                            )
+                            AssistChip(
+                                onClick = tryEnterPageReorder,
+                                enabled = pageCount >= 2,
+                                label = { Text(stringResource(R.string.pages_chip_reorder_pages)) },
+                            )
+                            AssistChip(
+                                onClick = tryOpenChapterManager,
+                                enabled = pageCount >= 2,
+                                label = { Text(stringResource(R.string.pages_chip_chapters)) },
                             )
                         }
 
@@ -597,19 +625,9 @@ internal fun PagesTab(
                             )
                         }
                     }
-                    AnimatedContent(
-                        targetState = batchMode,
-                        transitionSpec = {
-                            if (isEInk) {
-                                EnterTransition.None togetherWith ExitTransition.None
-                            } else {
-                                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
-                            }
-                        },
-                        label = "page_row_trailing",
-                    ) { inBatchMode ->
+                    if (isEInk) {
                         val normalLabel = stringResource(R.string.pages_type_normal)
-                        if (inBatchMode) {
+                        if (batchMode) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
                                 color = if (pageInfo.type.isNotBlank()) {
@@ -624,50 +642,76 @@ internal fun PagesTab(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 )
                             }
-                        } else if (isEInk) {
+                        } else {
                             TextButton(onClick = { attrDialogPageIndex = idx }) {
                                 Text(pageInfo.type.ifBlank { normalLabel })
                                 Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                             }
-                        } else {
-                            var typeExpanded by remember { mutableStateOf(false) }
-                            Box {
-                                TextButton(onClick = { typeExpanded = true }) {
-                                    Text(pageInfo.type.ifBlank { normalLabel })
-                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                                }
-                                DropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.pages_type_none)) },
-                                        onClick = {
-                                            typeExpanded = false
-                                            onUpdatePage(idx, pageInfo.copy(type = ""))
-                                        },
+                        }
+                    } else {
+                        AnimatedContent(
+                            targetState = batchMode,
+                            transitionSpec = {
+                                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                            },
+                            label = "page_row_trailing",
+                        ) { inBatchMode ->
+                            val normalLabel = stringResource(R.string.pages_type_normal)
+                            if (inBatchMode) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (pageInfo.type.isNotBlank()) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    },
+                                ) {
+                                    Text(
+                                        text = pageInfo.type.ifBlank { normalLabel },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     )
-                                    PageType.entries.forEach { pt ->
+                                }
+                            } else {
+                                var typeExpanded by remember { mutableStateOf(false) }
+                                Box {
+                                    TextButton(onClick = { typeExpanded = true }) {
+                                        Text(pageInfo.type.ifBlank { normalLabel })
+                                        Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                                    }
+                                    DropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
                                         DropdownMenuItem(
-                                            text = { Text(pt.localizedLabel()) },
+                                            text = { Text(stringResource(R.string.pages_type_none)) },
                                             onClick = {
                                                 typeExpanded = false
-                                                onUpdatePage(idx, pageInfo.copy(type = pt.xmlValue))
+                                                onUpdatePage(idx, pageInfo.copy(type = ""))
+                                            },
+                                        )
+                                        PageType.entries.forEach { pt ->
+                                            DropdownMenuItem(
+                                                text = { Text(pt.localizedLabel()) },
+                                                onClick = {
+                                                    typeExpanded = false
+                                                    onUpdatePage(idx, pageInfo.copy(type = pt.xmlValue))
+                                                },
+                                            )
+                                        }
+                                        HorizontalDivider()
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    stringResource(
+                                                        if (pageInfo.doublePage == true) R.string.pages_double_clear else R.string.pages_double_set,
+                                                    ),
+                                                )
+                                            },
+                                            onClick = {
+                                                typeExpanded = false
+                                                val next = if (pageInfo.doublePage == true) null else true
+                                                onUpdatePage(idx, pageInfo.copy(doublePage = next))
                                             },
                                         )
                                     }
-                                    HorizontalDivider()
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                stringResource(
-                                                    if (pageInfo.doublePage == true) R.string.pages_double_clear else R.string.pages_double_set,
-                                                ),
-                                            )
-                                        },
-                                        onClick = {
-                                            typeExpanded = false
-                                            val next = if (pageInfo.doublePage == true) null else true
-                                            onUpdatePage(idx, pageInfo.copy(doublePage = next))
-                                        },
-                                    )
                                 }
                             }
                         }
@@ -855,6 +899,43 @@ internal fun PagesTab(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                showEInkBatchControlsDialog = false
+                                tryEnterPageReorder()
+                            },
+                            enabled = pageCount >= 2,
+                            border = BorderStroke(1.dp, outlineColor),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.pages_chip_reorder_pages),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                showEInkBatchControlsDialog = false
+                                tryOpenChapterManager()
+                            },
+                            enabled = pageCount >= 2,
+                            border = BorderStroke(1.dp, outlineColor),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.pages_chip_chapters),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                     HorizontalDivider(color = outlineColor)
                     Button(
                         onClick = {
@@ -1015,6 +1096,56 @@ internal fun PagesTab(
         )
     }
 
+    val activeRenumberAction = pendingRenumberAction
+    if (activeRenumberAction != null) {
+        val isChaptersAction = activeRenumberAction == "chapters"
+        AppAlertDialog(
+            onDismissRequest = { pendingRenumberAction = null },
+            title = {
+                Text(
+                    stringResource(
+                        if (isChaptersAction) R.string.pages_chapters_title else R.string.pages_reorder_require_renumber_title,
+                    ),
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(
+                        if (isChaptersAction) {
+                            R.string.pages_chapters_require_renumber_desc
+                        } else {
+                            R.string.pages_reorder_require_renumber_desc
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingRenumberAction = null
+                        onSetSequentialPageRename(true)
+                        if (isChaptersAction) {
+                            onOpenChapterManager()
+                        } else {
+                            onEnterPageReorderMode()
+                        }
+                    },
+                    colors = eInkPrimaryButtonColors(isEInk),
+                ) {
+                    Text(stringResource(R.string.action_yes))
+                }
+            },
+            dismissButton = {
+                EInkDismissButton(
+                    onClick = { pendingRenumberAction = null },
+                    text = stringResource(R.string.action_no),
+                )
+            },
+        )
+    }
+
     val targetIdx = bookmarkDialogPageIndex
     if (targetIdx != null) {
         val currentPageInfo = normalizedPages[targetIdx]
@@ -1035,7 +1166,7 @@ internal fun PagesTab(
 }
 
 @Composable
-private fun PageListThumbnail(
+internal fun PageListThumbnail(
     uri: Uri,
     entryName: String,
     onLoad: suspend (Uri, String) -> Bitmap?,

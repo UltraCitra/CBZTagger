@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,7 +47,6 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -73,11 +75,12 @@ import com.cbztagger.app.data.AppTheme
 import com.cbztagger.app.ui.CacheStorageStats
 import com.cbztagger.app.ui.MainViewModel
 import com.cbztagger.app.ui.components.AppAlertDialog
+import com.cbztagger.app.ui.components.AppSwitch
 import com.cbztagger.app.ui.components.EInkDismissButton
 import com.cbztagger.app.ui.components.EInkOptionPickerDialog
 import com.cbztagger.app.ui.components.EInkPagerBar
 import com.cbztagger.app.ui.components.RenameOptionsSection
-import com.cbztagger.app.ui.components.ZipCompressionControl
+import com.cbztagger.app.ui.components.ZipCompressionSlider
 import com.cbztagger.app.ui.components.eInkCardBorder
 import com.cbztagger.app.ui.components.eInkPageSwipe
 import com.cbztagger.app.ui.components.eInkSurfaceColor
@@ -87,10 +90,12 @@ import com.cbztagger.app.ui.theme.LocalEInkMode
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    libraryFolderName: String?,
     cacheStats: CacheStorageStats,
     onUpdateSettings: (AppSettings) -> Unit,
     onClearCache: () -> Unit,
     onChangeLanguage: (String) -> Unit,
+    onPickLibraryFolder: () -> Unit,
     onPickExternalFolder: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -109,55 +114,155 @@ fun SettingsScreen(
         }.getOrNull().orEmpty()
     }
     var showOpenSourceDialog by remember { mutableStateOf(false) }
+    var externalImportExpanded by remember { mutableStateOf(false) }
     val isEInk = LocalEInkMode.current
     var eInkSettingsPage by rememberSaveable { mutableIntStateOf(0) }
     val cardBorder = eInkCardBorder(isEInk)
 
     val zipCard: @Composable () -> Unit = {
+        val recompressOnSave = settings.zipCompressionLevel >= 0
+        val sharedLevel = if (recompressOnSave) {
+            settings.zipCompressionLevel.coerceIn(0, 9)
+        } else {
+            settings.lastCompressionSliderLevel.coerceIn(0, 9)
+        }
+        var zipDetailExpanded by remember { mutableStateOf(false) }
         Card(modifier = Modifier.fillMaxWidth(), border = cardBorder) {
-            Column(modifier = Modifier.padding(14.dp)) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
                     text = stringResource(R.string.settings_zip_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.settings_zip_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                ZipCompressionControl(
-                    level = settings.zipCompressionLevel,
-                    initialSliderLevel = settings.lastCompressionSliderLevel,
-                    skipInefficientCompression = settings.skipInefficientCompression,
-                    onSkipInefficientCompressionChange = { enabled ->
-                        onUpdateSettings(settings.copy(skipInefficientCompression = enabled))
-                    },
-                    onLevelChange = { newLevel ->
-                        onUpdateSettings(
-                            settings.copy(
-                                zipCompressionLevel = newLevel,
-                                lastCompressionSliderLevel = if (newLevel in 0..9) {
-                                    newLevel
-                                } else {
-                                    settings.lastCompressionSliderLevel
-                                },
-                            ),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_zip_recompress_on_save_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
                         )
-                    },
-                )
+                        Text(
+                            text = stringResource(R.string.settings_zip_recompress_on_save_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    AppSwitch(
+                        checked = recompressOnSave,
+                        onCheckedChange = { enabled ->
+                            onUpdateSettings(
+                                settings.copy(
+                                    zipCompressionLevel = if (enabled) {
+                                        settings.lastCompressionSliderLevel.coerceIn(0, 9)
+                                    } else {
+                                        -1
+                                    },
+                                ),
+                            )
+                        },
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_zip_compress_added_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_zip_compress_added_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    AppSwitch(
+                        checked = settings.compressAddedImages,
+                        onCheckedChange = { enabled ->
+                            onUpdateSettings(settings.copy(compressAddedImages = enabled))
+                        },
+                    )
+                }
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { zipDetailExpanded = !zipDetailExpanded }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_zip_detail_toggle, sharedLevel),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Icon(
+                        imageVector = if (zipDetailExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (zipDetailExpanded) {
+                    ZipCompressionSlider(
+                        level = sharedLevel,
+                        showHeader = !isEInk,
+                        skipInefficientCompression = settings.skipInefficientCompression,
+                        onSkipInefficientCompressionChange = { enabled ->
+                            onUpdateSettings(settings.copy(skipInefficientCompression = enabled))
+                        },
+                        onLevelChange = { newLevel ->
+                            val clamped = newLevel.coerceIn(0, 9)
+                            onUpdateSettings(
+                                settings.copy(
+                                    zipCompressionLevel = if (recompressOnSave) clamped else -1,
+                                    lastCompressionSliderLevel = clamped,
+                                ),
+                            )
+                        },
+                    )
+                }
             }
         }
     }
 
-    val externalCard: @Composable () -> Unit = {
+    val libraryCard: @Composable () -> Unit = {
         Card(modifier = Modifier.fillMaxWidth(), border = cardBorder) {
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Text(
+                    text = stringResource(R.string.settings_library_folder_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                OutlinedButton(
+                    onClick = onPickLibraryFolder,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = libraryFolderName
+                            ?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.settings_external_unset),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                HorizontalDivider()
                 Text(
                     text = stringResource(R.string.settings_external_title),
                     style = MaterialTheme.typography.titleMedium,
@@ -181,54 +286,86 @@ fun SettingsScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                HorizontalDivider()
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { externalImportExpanded = !externalImportExpanded }
+                        .padding(vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(
-                            text = stringResource(R.string.settings_external_sequential_title),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_external_sequential_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = settings.sequentialRenameOnExternalImport,
-                        onCheckedChange = { checked ->
-                            onUpdateSettings(settings.copy(sequentialRenameOnExternalImport = checked))
-                        },
+                    Text(
+                        text = stringResource(R.string.settings_external_section_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    )
+                    Icon(
+                        imageVector = if (externalImportExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(
-                            text = stringResource(R.string.settings_external_delete_title),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_external_delete_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                val externalOptionsBody: @Composable () -> Unit = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.settings_external_sequential_title),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_external_sequential_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            AppSwitch(
+                                checked = settings.sequentialRenameOnExternalImport,
+                                onCheckedChange = { checked ->
+                                    onUpdateSettings(settings.copy(sequentialRenameOnExternalImport = checked))
+                                },
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.settings_external_delete_title),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_external_delete_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            AppSwitch(
+                                checked = settings.deleteExternalSourceAfterImport,
+                                onCheckedChange = { checked ->
+                                    onUpdateSettings(settings.copy(deleteExternalSourceAfterImport = checked))
+                                },
+                            )
+                        }
                     }
-                    Switch(
-                        checked = settings.deleteExternalSourceAfterImport,
-                        onCheckedChange = { checked ->
-                            onUpdateSettings(settings.copy(deleteExternalSourceAfterImport = checked))
-                        },
-                    )
+                }
+                if (isEInk) {
+                    if (externalImportExpanded) {
+                        externalOptionsBody()
+                    }
+                } else {
+                    AnimatedVisibility(visible = externalImportExpanded) {
+                        externalOptionsBody()
+                    }
                 }
             }
         }
@@ -262,7 +399,7 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(
+                    AppSwitch(
                         checked = settings.flattenLibraryList,
                         onCheckedChange = { checked ->
                             onUpdateSettings(settings.copy(flattenLibraryList = checked))
@@ -287,7 +424,7 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(
+                    AppSwitch(
                         checked = settings.showLibraryThumbnails,
                         onCheckedChange = { checked ->
                             onUpdateSettings(settings.copy(showLibraryThumbnails = checked))
@@ -312,7 +449,7 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(
+                    AppSwitch(
                         checked = settings.showPageListThumbnails,
                         onCheckedChange = { checked ->
                             onUpdateSettings(settings.copy(showPageListThumbnails = checked))
@@ -337,7 +474,7 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(
+                    AppSwitch(
                         checked = settings.previewFollowMangaDirection,
                         onCheckedChange = { checked ->
                             onUpdateSettings(settings.copy(previewFollowMangaDirection = checked))
@@ -469,7 +606,7 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(
+                    AppSwitch(
                         checked = settings.eInkMode,
                         onCheckedChange = { checked ->
                             if (checked) {
@@ -500,7 +637,7 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(
+                    AppSwitch(
                         checked = settings.allowLibraryCache,
                         onCheckedChange = { checked ->
                             onUpdateSettings(settings.copy(allowLibraryCache = checked))
@@ -708,11 +845,11 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (safePage) {
-                        0 -> zipCard()
-                        1 -> externalCard()
-                        2 -> listsPreviewCard()
-                        3 -> renameCard()
-                        4 -> themeLanguageCard()
+                        0 -> libraryCard()
+                        1 -> listsPreviewCard()
+                        2 -> renameCard()
+                        3 -> themeLanguageCard()
+                        4 -> zipCard()
                         else -> aboutCard()
                     }
                 }
@@ -735,11 +872,11 @@ fun SettingsScreen(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                zipCard()
-                externalCard()
+                libraryCard()
                 listsPreviewCard()
                 renameCard()
                 themeLanguageCard()
+                zipCard()
                 aboutCard()
             }
         }

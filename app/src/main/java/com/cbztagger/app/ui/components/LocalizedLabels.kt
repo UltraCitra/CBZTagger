@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.cbztagger.app.R
 import com.cbztagger.app.core.PageType
-import com.cbztagger.app.core.ZipCompressionOption
 
 @Composable
 fun PageType.localizedLabel(): String = when (this) {
@@ -23,16 +22,6 @@ fun PageType.localizedLabel(): String = when (this) {
 
 @Composable
 fun PageType.shortLabel(): String = localizedLabel().substringBefore(" (")
-
-@Composable
-fun ZipCompressionOption.localizedLabel(): String = when (this) {
-    ZipCompressionOption.KEEP_ORIGINAL -> stringResource(R.string.compression_opt_keep)
-    ZipCompressionOption.STORE -> stringResource(R.string.compression_opt_store)
-    ZipCompressionOption.LEVEL_1 -> stringResource(R.string.compression_opt_1)
-    ZipCompressionOption.LEVEL_6 -> stringResource(R.string.compression_opt_6)
-    ZipCompressionOption.LEVEL_9 -> stringResource(R.string.compression_opt_9)
-    else -> stringResource(R.string.compression_opt_n, level)
-}
 
 @Composable
 fun localizeCompressionSummary(raw: String): String = when (raw) {

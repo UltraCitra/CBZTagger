@@ -170,6 +170,104 @@ class CbzArchiveTest {
     }
 
     @Test
+    fun writeComicInfoWithPageRenamesRawCopiesDeflatedPayloadsWithoutRecompression() {
+        val file = tempFolder.newFile("raw_copy_rename_deflated.cbz")
+        val p0 = ByteArray(40_000) { ((it * 31 + 7) % 19).toByte() }
+        val p1 = ByteArray(40_000) { ((it * 17 + 3) % 23).toByte() }
+        val p2 = ByteArray(40_000) { ((it * 13 + 5) % 29).toByte() }
+        ZipOutputStream(FileOutputStream(file)).use { zos ->
+            zos.setLevel(Deflater.BEST_SPEED)
+            zos.putNextEntry(ZipEntry("vol1/").apply {
+                method = ZipEntry.STORED
+                size = 0L
+                compressedSize = 0L
+                crc = 0L
+            })
+            zos.closeEntry()
+            listOf(
+                "vol1/page_10.jpg" to p2,
+                "vol1/cover.jpg" to p0,
+                "vol1/page_2.jpg" to p1,
+            ).forEach { (name, bytes) ->
+                zos.putNextEntry(ZipEntry(name).apply { method = ZipEntry.DEFLATED })
+                zos.write(bytes)
+                zos.closeEntry()
+            }
+        }
+
+        val origSizes = ZipFile(file).use { zf ->
+            mapOf(
+                "vol1/cover.jpg" to zf.getEntry("vol1/cover.jpg").compressedSize,
+                "vol1/page_2.jpg" to zf.getEntry("vol1/page_2.jpg").compressedSize,
+                "vol1/page_10.jpg" to zf.getEntry("vol1/page_10.jpg").compressedSize,
+            )
+        }
+
+        val initial = CbzArchive.inspect(file)
+        val renameMap = CbzArchive.planSequentialPageRenames(initial.pageNames).toMap()
+        CbzArchive.writeComicInfo(
+            file = file,
+            comicInfo = ComicInfo(series = "RawRenamed", number = "1"),
+            compressionLevel = -1,
+            entryRenames = renameMap,
+        )
+
+        ZipFile(file).use { zf ->
+            val names = zf.entries().toList().map { it.name }
+            assertEquals(listOf("000.jpg", "001.jpg", "002.jpg", ComicInfoXml.FILENAME), names)
+            assertEquals(origSizes["vol1/cover.jpg"], zf.getEntry("000.jpg").compressedSize)
+            assertEquals(origSizes["vol1/page_2.jpg"], zf.getEntry("001.jpg").compressedSize)
+            assertEquals(origSizes["vol1/page_10.jpg"], zf.getEntry("002.jpg").compressedSize)
+            assertArrayEquals(p0, zf.getInputStream(zf.getEntry("000.jpg")).readBytes())
+            assertArrayEquals(p1, zf.getInputStream(zf.getEntry("001.jpg")).readBytes())
+            assertArrayEquals(p2, zf.getInputStream(zf.getEntry("002.jpg")).readBytes())
+        }
+    }
+
+    @Test
+    fun writeComicInfoWithAddAndRemoveImagesUsesRawCopyAndUpdatesPageCount() {
+        val file = tempFolder.newFile("add_remove_pages.cbz")
+        val p0 = "keep-p0".toByteArray()
+        val p1 = "remove-p1".toByteArray()
+        val p2 = "keep-p2".toByteArray()
+        val addedCover = "new-cover-png".toByteArray()
+        ZipOutputStream(FileOutputStream(file)).use { zos ->
+            listOf("000.jpg" to p0, "001.jpg" to p1, "002.jpg" to p2).forEach { (name, bytes) ->
+                val e = ZipEntry(name).apply {
+                    method = ZipEntry.STORED
+                    size = bytes.size.toLong()
+                    compressedSize = bytes.size.toLong()
+                    crc = CRC32().apply { update(bytes) }.value
+                }
+                zos.putNextEntry(e)
+                zos.write(bytes)
+                zos.closeEntry()
+            }
+        }
+
+        // Remove 001.jpg, insert addedCover at 000.png, shift 000.jpg -> 001.jpg and 002.jpg -> 002.jpg
+        val res = CbzArchive.writeComicInfo(
+            file = file,
+            comicInfo = ComicInfo(series = "Edited", number = "1"),
+            compressionLevel = -1,
+            entryRenames = mapOf("000.jpg" to "001.jpg", "002.jpg" to "002.jpg"),
+            removeEntryNames = setOf("001.jpg"),
+            addEntries = mapOf("000.png" to addedCover),
+        )
+        assertEquals(3, res.pageCount)
+
+        val summary = CbzArchive.inspect(file)
+        assertEquals(listOf("000.png", "001.jpg", "002.jpg"), summary.pageNames)
+        assertEquals(3, summary.comicInfo.pageCount)
+        ZipFile(file).use { zf ->
+            assertEquals(ZipEntry.STORED, zf.getEntry("000.png").method)
+            assertArrayEquals(addedCover, zf.getInputStream(zf.getEntry("000.png")).readBytes())
+            assertArrayEquals(p0, zf.getInputStream(zf.getEntry("001.jpg")).readBytes())
+            assertArrayEquals(p2, zf.getInputStream(zf.getEntry("002.jpg")).readBytes())
+        }
+    }
+
+    @Test
     fun compressionStoresWebpAndInefficientExtensionsWhileDeflatingJpgPngAndComicInfo() {
         val file = tempFolder.newFile("mixed_formats.cbz")
         val payload = ByteArray(2_048) { (it % 7).toByte() }
@@ -434,5 +532,222 @@ class CbzArchiveTest {
             assertArrayEquals(compressibleWebp, zf.getInputStream(zf.getEntry("001_compressible.webp")).readBytes())
             assertArrayEquals(incompressibleWebp, zf.getInputStream(zf.getEntry("002_incompressible.webp")).readBytes())
         }
+    }
+
+    @Test
+    fun legacyCp949ZipEntryNamesAreInspectedAndUpdatedWithoutMalformedError() {
+        val file = tempFolder.newFile("cp949_korean.cbz")
+        val ms949 = java.nio.charset.Charset.forName("MS949")
+        val imgBytes = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)
+        ZipOutputStream(FileOutputStream(file), ms949).use { zos ->
+            zos.putNextEntry(ZipEntry("표지_01권.jpg"))
+            zos.write(imgBytes)
+            zos.closeEntry()
+            zos.putNextEntry(ZipEntry("본문_02쪽.png"))
+            zos.write(imgBytes)
+            zos.closeEntry()
+        }
+
+        val summary = CbzArchive.inspect(file)
+        assertEquals(2, summary.pageNames.size)
+        assertTrue(summary.pageNames.contains("표지_01권.jpg"))
+        assertArrayEquals(imgBytes, CbzArchive.readEntryBytes(file, "표지_01권.jpg"))
+
+        // Write ComicInfo.xml in keep-original mode and verify archive remains readable
+        CbzArchive.writeComicInfo(file, ComicInfo(series = "한글 테스트", number = "1"), compressionLevel = -1)
+        val after = CbzArchive.inspect(file)
+        assertTrue(after.hasComicInfo)
+        assertEquals("한글 테스트", after.comicInfo.series)
+        assertEquals(2, after.pageNames.size)
+    }
+
+    @Test
+    fun modernImageFormatsAreRecognizedInArchiveAndExternalImporter() {
+        val file = tempFolder.newFile("modern_formats.cbz")
+        ZipOutputStream(FileOutputStream(file)).use { zos ->
+            listOf("001.avif", "002.heic", "003.heif", "004.jxl", "005.jp2", "006.j2k").forEach { name ->
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(byteArrayOf(0x10, 0x20, 0x30))
+                zos.closeEntry()
+            }
+        }
+
+        val summary = CbzArchive.inspect(file)
+        assertEquals(6, summary.pageNames.size)
+        assertTrue(ExternalFolderImporter.isSupportedImageFilename("001.avif"))
+        assertTrue(ExternalFolderImporter.isSupportedImageFilename("004.jxl"))
+        assertTrue(ExternalFolderImporter.isSupportedImageFilename("006.j2k"))
+    }
+
+    @Test
+    fun nestedComicInfoIsReadPromotedToRootWithoutDuplicatesAndRemovedCleanly() {
+        val file = tempFolder.newFile("nested_xml.cbz")
+        val nestedXml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <ComicInfo>
+              <Series>Nested Series</Series>
+              <CustomTag>KeepMe</CustomTag>
+            </ComicInfo>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        ZipOutputStream(FileOutputStream(file)).use { zos ->
+            zos.putNextEntry(ZipEntry("01권/001.jpg"))
+            zos.write(byteArrayOf(1, 2, 3))
+            zos.closeEntry()
+            zos.putNextEntry(ZipEntry("01권/ComicInfo.xml"))
+            zos.write(nestedXml)
+            zos.closeEntry()
+        }
+
+        val inspected = CbzArchive.inspect(file)
+        assertTrue(inspected.hasComicInfo)
+        assertEquals("Nested Series", inspected.comicInfo.series)
+
+        // Updating tags should promote ComicInfo.xml to root, preserve CustomTag, and remove nested duplicate
+        CbzArchive.writeComicInfo(file, inspected.comicInfo.copy(number = "1"), compressionLevel = -1)
+        ZipFile(file).use { zf ->
+            val xmlEntries = java.util.Collections.list(zf.entries()).filter { CbzArchive.isAnyComicInfo(it.name) }
+            assertEquals(1, xmlEntries.size)
+            assertEquals("ComicInfo.xml", xmlEntries.single().name)
+            val xmlText = zf.getInputStream(xmlEntries.single()).readBytes().toString(Charsets.UTF_8)
+            assertTrue(xmlText.contains("<CustomTag>KeepMe</CustomTag>"))
+            assertTrue(xmlText.contains("<Number>1</Number>"))
+        }
+
+        // Removing tags should delete ComicInfo.xml cleanly
+        CbzArchive.removeComicInfo(file, compressionLevel = -1)
+        val removed = CbzArchive.inspect(file)
+        assertFalse(removed.hasComicInfo)
+    }
+
+    @Test
+    fun keepOriginalWithAddEntriesCompressionCompressesOnlyAddedImagesAndRespectsSkipToggle() {
+        val file = tempFolder.newFile("keep_original_add_compress.cbz")
+        val existingStored = ByteArray(2_048) { (it % 11).toByte() }
+        val existingDeflated = ("EXISTING_PAGE_DATA_".repeat(200)).toByteArray(Charsets.UTF_8)
+
+        ZipOutputStream(FileOutputStream(file)).use { zos ->
+            val storedEntry = ZipEntry("000.jpg").apply {
+                method = ZipEntry.STORED
+                size = existingStored.size.toLong()
+                compressedSize = existingStored.size.toLong()
+                crc = CRC32().apply { update(existingStored) }.value
+            }
+            zos.putNextEntry(storedEntry)
+            zos.write(existingStored)
+            zos.closeEntry()
+
+            zos.setLevel(Deflater.BEST_SPEED)
+            zos.putNextEntry(ZipEntry("001.jpg").apply { method = ZipEntry.DEFLATED })
+            zos.write(existingDeflated)
+            zos.closeEntry()
+        }
+
+        val originalDeflatedSize = ZipFile(file).use { it.getEntry("001.jpg").compressedSize }
+        val addedJpg = ("NEW_ADDED_JPG_PAYLOAD_".repeat(120)).toByteArray(Charsets.UTF_8)
+        val addedWebp = ByteArray(1_024) { (it % 5).toByte() }
+
+        CbzArchive.writeComicInfo(
+            file = file,
+            comicInfo = ComicInfo(series = "Add Compress Test", number = "1"),
+            compressionLevel = -1,
+            addEntries = mapOf(
+                "002.jpg" to addedJpg,
+                "003.webp" to addedWebp,
+            ),
+            addEntriesCompressionLevel = 6,
+            skipInefficientCompression = true,
+        )
+
+        ZipFile(file).use { zf ->
+            assertEquals(ZipEntry.STORED, zf.getEntry("000.jpg").method)
+            assertArrayEquals(existingStored, zf.getInputStream(zf.getEntry("000.jpg")).readBytes())
+
+            val e1 = zf.getEntry("001.jpg")
+            assertEquals(ZipEntry.DEFLATED, e1.method)
+            assertEquals(originalDeflatedSize, e1.compressedSize)
+
+            val e2 = zf.getEntry("002.jpg")
+            assertEquals(ZipEntry.DEFLATED, e2.method)
+            assertArrayEquals(addedJpg, zf.getInputStream(e2).readBytes())
+
+            val e3 = zf.getEntry("003.webp")
+            assertEquals(ZipEntry.STORED, e3.method)
+            assertArrayEquals(addedWebp, zf.getInputStream(e3).readBytes())
+        }
+
+        val addedStoredJpg = ("STORED_WHEN_OFF_".repeat(80)).toByteArray(Charsets.UTF_8)
+        CbzArchive.writeComicInfo(
+            file = file,
+            comicInfo = ComicInfo(series = "Add Compress Test", number = "1"),
+            compressionLevel = -1,
+            addEntries = mapOf("004.jpg" to addedStoredJpg),
+            addEntriesCompressionLevel = 0,
+        )
+        ZipFile(file).use { zf ->
+            val e4 = zf.getEntry("004.jpg")
+            assertEquals(ZipEntry.STORED, e4.method)
+            assertArrayEquals(addedStoredJpg, zf.getInputStream(e4).readBytes())
+        }
+    }
+
+    @Test
+    fun insertAddedImageAtFrontAndReorderPreservesAllExistingPagesInBothRawAndRecompressModes() {
+        val file = tempFolder.newFile("insert_and_reorder.cbz")
+        val p0 = "ORIG_PAGE_0".toByteArray(Charsets.UTF_8)
+        val p1 = "ORIG_PAGE_1".toByteArray(Charsets.UTF_8)
+        val p2 = "ORIG_PAGE_2".toByteArray(Charsets.UTF_8)
+        val newCover = "NEW_COVER_IMAGE".toByteArray(Charsets.UTF_8)
+        val newMiddle = "NEW_MIDDLE_IMAGE".toByteArray(Charsets.UTF_8)
+
+        ZipOutputStream(FileOutputStream(file)).use { zos ->
+            listOf("000.jpg" to p0, "001.jpg" to p1, "002.jpg" to p2).forEach { (name, bytes) ->
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(bytes)
+                zos.closeEntry()
+            }
+        }
+
+        // 1) RawZipRewriter (-1): insert newCover at index 0, shifting 000->001, 001->002, 002->003
+        CbzArchive.writeComicInfo(
+            file = file,
+            comicInfo = ComicInfo(series = "Insert Test", number = "1"),
+            compressionLevel = -1,
+            entryRenames = mapOf(
+                "000.jpg" to "001.jpg",
+                "001.jpg" to "002.jpg",
+                "002.jpg" to "003.jpg",
+            ),
+            addEntries = mapOf("000.jpg" to newCover),
+        )
+
+        val afterRaw = CbzArchive.inspect(file)
+        assertEquals(listOf("000.jpg", "001.jpg", "002.jpg", "003.jpg"), afterRaw.pageNames)
+        assertArrayEquals(newCover, CbzArchive.readEntryBytes(file, "000.jpg"))
+        assertArrayEquals(p0, CbzArchive.readEntryBytes(file, "001.jpg"))
+        assertArrayEquals(p1, CbzArchive.readEntryBytes(file, "002.jpg"))
+        assertArrayEquals(p2, CbzArchive.readEntryBytes(file, "003.jpg"))
+
+        // 2) ZipOutputStream (level 6): insert newMiddle at index 1, shifting 001->002, 002->003, 003->004
+        CbzArchive.writeComicInfo(
+            file = file,
+            comicInfo = ComicInfo(series = "Insert Test", number = "1"),
+            compressionLevel = 6,
+            entryRenames = mapOf(
+                "000.jpg" to "000.jpg",
+                "001.jpg" to "002.jpg",
+                "002.jpg" to "003.jpg",
+                "003.jpg" to "004.jpg",
+            ),
+            addEntries = mapOf("001.jpg" to newMiddle),
+        )
+
+        val afterRecompress = CbzArchive.inspect(file)
+        assertEquals(listOf("000.jpg", "001.jpg", "002.jpg", "003.jpg", "004.jpg"), afterRecompress.pageNames)
+        assertArrayEquals(newCover, CbzArchive.readEntryBytes(file, "000.jpg"))
+        assertArrayEquals(newMiddle, CbzArchive.readEntryBytes(file, "001.jpg"))
+        assertArrayEquals(p0, CbzArchive.readEntryBytes(file, "002.jpg"))
+        assertArrayEquals(p1, CbzArchive.readEntryBytes(file, "003.jpg"))
+        assertArrayEquals(p2, CbzArchive.readEntryBytes(file, "004.jpg"))
     }
 }

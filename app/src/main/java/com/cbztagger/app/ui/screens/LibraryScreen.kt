@@ -2,6 +2,7 @@
 
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -10,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,12 +41,14 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.LibraryAdd
@@ -55,6 +59,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,10 +67,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -95,11 +99,12 @@ import com.cbztagger.app.core.BatchTagPatch
 import com.cbztagger.app.core.FileRenamer
 import com.cbztagger.app.core.LibraryFolderNode
 import com.cbztagger.app.core.LibraryFolderTree
-import com.cbztagger.app.core.ZipCompressionOption
 import com.cbztagger.app.data.CbzDocumentItem
 import com.cbztagger.app.ui.MainUiState
 import com.cbztagger.app.ui.MainViewModel
 import com.cbztagger.app.ui.components.AppAlertDialog
+import com.cbztagger.app.ui.components.AppSwitch
+import com.cbztagger.app.ui.components.AppTextField
 import com.cbztagger.app.ui.components.AuthorCreditInput
 import com.cbztagger.app.ui.components.EInkDismissButton
 import com.cbztagger.app.ui.components.EInkPagerBar
@@ -108,11 +113,10 @@ import com.cbztagger.app.ui.components.FastScrollIndicator
 import com.cbztagger.app.ui.components.LazyListFastScrollbar
 import com.cbztagger.app.ui.components.MangaSelectorRow
 import com.cbztagger.app.ui.components.RenameOptionsSection
-import com.cbztagger.app.ui.components.ZipCompressionControl
 import com.cbztagger.app.ui.components.ZipCompressionSlider
 import com.cbztagger.app.ui.components.eInkCardBorder
 import com.cbztagger.app.ui.components.localizeCompressionSummary
-import com.cbztagger.app.ui.components.localizedLabel
+import com.cbztagger.app.ui.components.stripNewlines
 import com.cbztagger.app.ui.theme.LocalEInkMode
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -141,6 +145,7 @@ fun LibraryScreen(
     getCachedThumbnail: (Uri, String?) -> Bitmap?,
     onLoadThumbnail: suspend (Uri, String) -> Bitmap?,
     onPickFolder: () -> Unit,
+    onOpenSeries: () -> Unit,
     onPickFiles: () -> Unit,
     onImportExternal: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -160,7 +165,17 @@ fun LibraryScreen(
     var showBatchParse by remember { mutableStateOf(false) }
     var showBatchRename by remember { mutableStateOf(false) }
     var showEInkBatchActions by remember { mutableStateOf(false) }
+    var showEInkToolsDialog by remember { mutableStateOf(false) }
+    var fabExpanded by remember { mutableStateOf(false) }
     val isEInk = LocalEInkMode.current
+    LaunchedEffect(state.isSelectionMode, state.items.isEmpty(), isEInk) {
+        if (state.isSelectionMode || state.items.isEmpty() || isEInk) {
+            fabExpanded = false
+        }
+    }
+    BackHandler(enabled = fabExpanded) {
+        fabExpanded = false
+    }
     val isFlat = state.settings.flattenLibraryList
     val folderView = remember(state.items, state.currentLibraryFolder, isFlat) {
         if (isFlat) {
@@ -238,38 +253,122 @@ fun LibraryScreen(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ),
                     title = {
-                        Column {
-                            Text(
-                                text = "CBZTagger",
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.library_default_compression,
-                                    ZipCompressionOption.fromLevel(state.settings.zipCompressionLevel).localizedLabel(),
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            text = "CBZTagger",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     },
                     actions = {
-                        IconButton(onClick = onPickFolder) {
-                            Icon(Icons.Default.FolderOpen, contentDescription = stringResource(R.string.library_cd_open_folder))
+                        if (state.items.isNotEmpty()) {
+                            IconButton(onClick = onOpenSeries) {
+                                Icon(
+                                    imageVector = Icons.Default.CollectionsBookmark,
+                                    contentDescription = stringResource(R.string.library_cd_series),
+                                )
+                            }
                         }
-                        IconButton(onClick = onPickFiles) {
-                            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.library_cd_add_files))
-                        }
-                        IconButton(onClick = onImportExternal) {
-                            Icon(Icons.Default.LibraryAdd, contentDescription = stringResource(R.string.library_cd_import_external))
+                        if (isEInk) {
+                            IconButton(onClick = { showEInkToolsDialog = true }) {
+                                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.library_tools_title))
+                            }
                         }
                         IconButton(onClick = onOpenSettings) {
                             Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.library_cd_settings))
                         }
                     },
                 )
+            }
+        },
+        floatingActionButton = {
+            if (!isEInk && !state.isSelectionMode && state.items.isNotEmpty()) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AnimatedVisibility(visible = fabExpanded) {
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shadowElevation = 2.dp,
+                                    modifier = Modifier.clickable {
+                                        fabExpanded = false
+                                        onPickFiles()
+                                    },
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.library_cd_add_files),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
+                                SmallFloatingActionButton(
+                                    onClick = {
+                                        fabExpanded = false
+                                        onPickFiles()
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.FileOpen,
+                                        contentDescription = stringResource(R.string.library_cd_add_files),
+                                    )
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shadowElevation = 2.dp,
+                                    modifier = Modifier.clickable {
+                                        fabExpanded = false
+                                        onImportExternal()
+                                    },
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.library_cd_import_external),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
+                                SmallFloatingActionButton(
+                                    onClick = {
+                                        fabExpanded = false
+                                        onImportExternal()
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LibraryAdd,
+                                        contentDescription = stringResource(R.string.library_cd_import_external),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    FloatingActionButton(
+                        onClick = { fabExpanded = !fabExpanded },
+                    ) {
+                        Icon(
+                            imageVector = if (fabExpanded) Icons.Default.Close else Icons.Default.Add,
+                            contentDescription = if (fabExpanded) {
+                                stringResource(R.string.action_close)
+                            } else {
+                                stringResource(R.string.library_cd_add_files)
+                            },
+                        )
+                    }
+                }
             }
         },
         bottomBar = {
@@ -402,7 +501,7 @@ fun LibraryScreen(
                                 start = 12.dp,
                                 top = 12.dp,
                                 end = if (!isEInk && canScrollList) 4.dp else 12.dp,
-                                bottom = 12.dp,
+                                bottom = if (!isEInk && !state.isSelectionMode) 88.dp else 12.dp,
                             ),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -462,7 +561,9 @@ fun LibraryScreen(
                                 listState = listState,
                                 totalItems = displayEntries.size,
                                 onIndicatorChange = { fastScrollIndicator = it },
-                                modifier = Modifier.fillMaxHeight(),
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .padding(bottom = if (!state.isSelectionMode) 84.dp else 0.dp),
                             )
                         }
                     }
@@ -492,6 +593,18 @@ fun LibraryScreen(
                             )
                         }
                     }
+                    if (fabExpanded) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.25f))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { fabExpanded = false },
+                                ),
+                        )
+                    }
                 }
                 if (isEInk) {
                     EInkPagerBar(
@@ -504,6 +617,47 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+
+    if (showEInkToolsDialog && isEInk && !state.isSelectionMode) {
+        AppAlertDialog(
+            onDismissRequest = { showEInkToolsDialog = false },
+            title = { Text(stringResource(R.string.library_tools_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            showEInkToolsDialog = false
+                            onPickFiles()
+                        },
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.library_cd_add_files))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showEInkToolsDialog = false
+                            onImportExternal()
+                        },
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.LibraryAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.library_cd_import_external))
+                    }
+                }
+            },
+            confirmButton = {
+                EInkDismissButton(
+                    onClick = { showEInkToolsDialog = false },
+                    text = stringResource(R.string.action_close),
+                )
+            },
+        )
     }
 
     if (showEInkBatchActions && state.isSelectionMode) {
@@ -630,13 +784,14 @@ fun LibraryScreen(
     if (showBatchTags) {
         BatchTagEditDialog(
             count = state.selectedItems.size,
-            initialCompressionLevel = state.settings.zipCompressionLevel,
-            initialSliderLevel = state.settings.lastCompressionSliderLevel,
-            initialSkipInefficient = state.settings.skipInefficientCompression,
             onDismiss = { showBatchTags = false },
-            onConfirm = { patch, level, skipInefficient ->
+            onConfirm = { patch ->
                 showBatchTags = false
-                onBatchApplyTags(patch, level, skipInefficient)
+                onBatchApplyTags(
+                    patch,
+                    state.settings.zipCompressionLevel,
+                    state.settings.skipInefficientCompression,
+                )
             },
         )
     }
@@ -644,13 +799,14 @@ fun LibraryScreen(
     if (showBatchParse) {
         BatchFilenameParseDialog(
             count = state.selectedItems.size,
-            initialCompressionLevel = state.settings.zipCompressionLevel,
-            initialSliderLevel = state.settings.lastCompressionSliderLevel,
-            initialSkipInefficient = state.settings.skipInefficientCompression,
             onDismiss = { showBatchParse = false },
-            onConfirm = { overwrite, level, skipInefficient ->
+            onConfirm = { overwrite ->
                 showBatchParse = false
-                onBatchParseFilenames(overwrite, level, skipInefficient)
+                onBatchParseFilenames(
+                    overwrite,
+                    state.settings.zipCompressionLevel,
+                    state.settings.skipInefficientCompression,
+                )
             },
         )
     }
@@ -730,7 +886,7 @@ private fun EmptyLibraryView(
         }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(onClick = onPickFiles, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Add, contentDescription = null)
+            Icon(Icons.Default.FileOpen, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.library_btn_pick_files))
         }
@@ -915,7 +1071,7 @@ private fun FolderItemCard(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CbzItemCard(
+internal fun CbzItemCard(
     item: CbzDocumentItem,
     showThumbnail: Boolean,
     getCachedThumbnail: (Uri, String?) -> Bitmap?,
@@ -923,6 +1079,10 @@ private fun CbzItemCard(
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    showSizeAndCompression: Boolean = true,
+    warningBadge: String? = null,
+    extraBadge: String? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val isEInk = LocalEInkMode.current
     val containerColor = when {
@@ -1011,9 +1171,20 @@ private fun CbzItemCard(
                         SmallBadge(text = stringResource(R.string.library_no_tags))
                     }
                     SmallBadge(text = "${item.pageCount}p")
-                    SmallBadge(text = MainViewModel.formatBytes(item.sizeBytes))
-                    SmallBadge(text = localizeCompressionSummary(item.compressionSummary))
+                    if (!warningBadge.isNullOrBlank()) {
+                        WarningBadge(text = warningBadge)
+                    }
+                    if (showSizeAndCompression) {
+                        SmallBadge(text = MainViewModel.formatBytes(item.sizeBytes))
+                        SmallBadge(text = localizeCompressionSummary(item.compressionSummary))
+                    }
+                    if (!extraBadge.isNullOrBlank()) {
+                        SmallBadge(text = extraBadge)
+                    }
                 }
+            }
+            if (trailingContent != null) {
+                trailingContent()
             }
         }
     }
@@ -1039,7 +1210,34 @@ private fun SmallBadge(text: String) {
 }
 
 @Composable
-private fun BatchCompressDialog(
+private fun WarningBadge(text: String) {
+    val isEInk = LocalEInkMode.current
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = if (isEInk) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.errorContainer
+        },
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            color = if (isEInk) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.onErrorContainer
+            },
+        )
+    }
+}
+
+@Composable
+internal fun BatchCompressDialog(
     count: Int,
     initialLevel: Int,
     initialSkipInefficient: Boolean,
@@ -1084,11 +1282,8 @@ private fun BatchCompressDialog(
 @Composable
 private fun BatchTagEditDialog(
     count: Int,
-    initialCompressionLevel: Int,
-    initialSliderLevel: Int,
-    initialSkipInefficient: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (BatchTagPatch, Int, Boolean) -> Unit,
+    onConfirm: (BatchTagPatch) -> Unit,
 ) {
     var series by remember { mutableStateOf("") }
     var publisher by remember { mutableStateOf("") }
@@ -1098,8 +1293,6 @@ private fun BatchTagEditDialog(
     var yearText by remember { mutableStateOf("") }
     var languageIso by remember { mutableStateOf("") }
     var manga by remember { mutableStateOf("") }
-    var compressionLevel by remember { mutableIntStateOf(initialCompressionLevel) }
-    var skipInefficient by remember { mutableStateOf(initialSkipInefficient) }
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
@@ -1116,9 +1309,9 @@ private fun BatchTagEditDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(value = series, onValueChange = { series = it }, label = { Text(stringResource(R.string.editor_field_series)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = publisher, onValueChange = { publisher = it }, label = { Text(stringResource(R.string.editor_field_publisher)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = genre, onValueChange = { genre = it }, label = { Text(stringResource(R.string.editor_field_genre_short)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                AppTextField(value = series, onValueChange = { series = stripNewlines(it) }, label = stringResource(R.string.editor_field_series), singleLine = true, modifier = Modifier.fillMaxWidth())
+                AppTextField(value = publisher, onValueChange = { publisher = stripNewlines(it) }, label = stringResource(R.string.editor_field_publisher), singleLine = true, modifier = Modifier.fillMaxWidth())
+                AppTextField(value = genre, onValueChange = { genre = stripNewlines(it) }, label = stringResource(R.string.editor_field_genre_short), singleLine = true, modifier = Modifier.fillMaxWidth())
                 AuthorCreditInput(
                     writer = writer,
                     penciller = penciller,
@@ -1128,20 +1321,12 @@ private fun BatchTagEditDialog(
                         penciller = p
                     },
                 )
-                OutlinedTextField(value = yearText, onValueChange = { yearText = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.batch_tags_year_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = languageIso, onValueChange = { languageIso = it }, label = { Text(stringResource(R.string.batch_tags_lang_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                AppTextField(value = yearText, onValueChange = { yearText = it.filter(Char::isDigit) }, label = stringResource(R.string.batch_tags_year_label), singleLine = true, modifier = Modifier.fillMaxWidth())
+                AppTextField(value = languageIso, onValueChange = { languageIso = stripNewlines(it) }, label = stringResource(R.string.batch_tags_lang_label), singleLine = true, modifier = Modifier.fillMaxWidth())
                 MangaSelectorRow(
                     manga = manga,
                     onMangaChange = { manga = it },
                     emptyLabel = stringResource(R.string.batch_tags_keep_unchanged),
-                )
-                HorizontalDivider()
-                ZipCompressionControl(
-                    level = compressionLevel,
-                    initialSliderLevel = initialSliderLevel,
-                    onLevelChange = { compressionLevel = it },
-                    skipInefficientCompression = skipInefficient,
-                    onSkipInefficientCompressionChange = { skipInefficient = it },
                 )
             }
         },
@@ -1158,7 +1343,7 @@ private fun BatchTagEditDialog(
                         languageIso = languageIso.ifBlank { null },
                         manga = manga.ifBlank { null },
                     )
-                    onConfirm(patch, compressionLevel, skipInefficient)
+                    onConfirm(patch)
                 },
             ) { Text(stringResource(R.string.batch_tags_confirm)) }
         },
@@ -1171,15 +1356,10 @@ private fun BatchTagEditDialog(
 @Composable
 private fun BatchFilenameParseDialog(
     count: Int,
-    initialCompressionLevel: Int,
-    initialSliderLevel: Int,
-    initialSkipInefficient: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (Boolean, Int, Boolean) -> Unit,
+    onConfirm: (Boolean) -> Unit,
 ) {
     var overwriteExisting by remember { mutableStateOf(false) }
-    var compressionLevel by remember { mutableIntStateOf(initialCompressionLevel) }
-    var skipInefficient by remember { mutableStateOf(initialSkipInefficient) }
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
@@ -1199,19 +1379,12 @@ private fun BatchFilenameParseDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(stringResource(R.string.batch_parse_overwrite), style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = overwriteExisting, onCheckedChange = { overwriteExisting = it })
+                    AppSwitch(checked = overwriteExisting, onCheckedChange = { overwriteExisting = it })
                 }
-                ZipCompressionControl(
-                    level = compressionLevel,
-                    initialSliderLevel = initialSliderLevel,
-                    onLevelChange = { compressionLevel = it },
-                    skipInefficientCompression = skipInefficient,
-                    onSkipInefficientCompressionChange = { skipInefficient = it },
-                )
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(overwriteExisting, compressionLevel, skipInefficient) }) {
+            Button(onClick = { onConfirm(overwriteExisting) }) {
                 Text(stringResource(R.string.batch_parse_confirm))
             }
         },
@@ -1222,7 +1395,7 @@ private fun BatchFilenameParseDialog(
 }
 
 @Composable
-private fun BatchRenameDialog(
+internal fun BatchRenameDialog(
     items: List<CbzDocumentItem>,
     initialTemplate: String,
     initialPadding: Int,

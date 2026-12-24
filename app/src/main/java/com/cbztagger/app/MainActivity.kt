@@ -39,13 +39,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -79,6 +83,7 @@ import com.cbztagger.app.data.AppIconHelper
 import com.cbztagger.app.data.AppLocaleHelper
 import com.cbztagger.app.data.AppTheme
 import com.cbztagger.app.ui.ActiveScreen
+import com.cbztagger.app.ui.BatchFailureSummary
 import com.cbztagger.app.ui.MainViewModel
 import com.cbztagger.app.ui.components.AppAlertDialog
 import com.cbztagger.app.ui.components.EInkDismissButton
@@ -88,6 +93,7 @@ import com.cbztagger.app.ui.ProgressState
 import com.cbztagger.app.ui.dialogs.ExternalImportDialog
 import com.cbztagger.app.ui.screens.EditorScreen
 import com.cbztagger.app.ui.screens.LibraryScreen
+import com.cbztagger.app.ui.screens.SeriesScreen
 import com.cbztagger.app.ui.screens.SettingsScreen
 import com.cbztagger.app.ui.theme.ComicTagTheme
 
@@ -95,6 +101,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
     private val eInkPageTurnDispatcher = EInkPageTurnDispatcher()
     private var activeLocalizedResources: Resources? = null
+    internal var isExternalPickerActive: Boolean = false
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (eInkPageTurnDispatcher.hasActiveHandler) {
@@ -209,8 +216,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        isExternalPickerActive = false
+    }
+
     override fun onStop() {
         super.onStop()
+        if (isExternalPickerActive) return
         val settings = viewModel.uiState.value.settings
         AppLocaleHelper.syncSystemLocaleManager(
             applicationContext,
@@ -251,7 +264,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
         if (ed != null && ed.hasUnsavedChanges) {
             showUnsavedExitConfirm = true
         } else {
-            viewModel.navigateTo(ActiveScreen.LIBRARY)
+            viewModel.navigateTo(state.editorReturnScreen)
         }
     }
 
@@ -262,6 +275,13 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
             }
             state.screen == ActiveScreen.EDITOR -> {
                 handleEditorBack()
+            }
+            state.screen == ActiveScreen.SERIES -> {
+                if (state.currentSeriesName != null) {
+                    viewModel.closeSeriesDetail()
+                } else {
+                    viewModel.navigateTo(ActiveScreen.LIBRARY)
+                }
             }
             state.screen != ActiveScreen.LIBRARY -> {
                 viewModel.navigateTo(ActiveScreen.LIBRARY)
@@ -284,6 +304,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
     val folderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { treeUri ->
+        (activity as? MainActivity)?.isExternalPickerActive = false
         if (treeUri != null) {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             runCatching { context.contentResolver.takePersistableUriPermission(treeUri, flags) }
@@ -292,14 +313,13 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
     }
 
     val filesPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        if (uris.isNotEmpty()) {
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        (activity as? MainActivity)?.isExternalPickerActive = false
+        if (uri != null) {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            uris.forEach { uri ->
-                runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
-            }
-            viewModel.addIndividualFiles(uris)
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
+            viewModel.openSingleFile(uri)
         }
     }
 
@@ -308,6 +328,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
     val externalFolderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { treeUri ->
+        (activity as? MainActivity)?.isExternalPickerActive = false
         val shouldOpenDialog = openImportDialogAfterPick
         openImportDialogAfterPick = false
         if (treeUri != null) {
@@ -330,6 +351,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
     val importDestFolderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { treeUri ->
+        (activity as? MainActivity)?.isExternalPickerActive = false
         if (treeUri != null) {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             runCatching { context.contentResolver.takePersistableUriPermission(treeUri, flags) }
@@ -361,7 +383,8 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                 if (isEInk) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else {
-                    val isForward = initialState == ActiveScreen.LIBRARY && targetState != ActiveScreen.LIBRARY
+                    val isForward = (initialState == ActiveScreen.LIBRARY && targetState != ActiveScreen.LIBRARY) ||
+                        (initialState == ActiveScreen.SERIES && targetState == ActiveScreen.EDITOR)
                     val animSpec = tween<androidx.compose.ui.unit.IntOffset>(
                         durationMillis = 250,
                         easing = FastOutSlowInEasing,
@@ -414,8 +437,13 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                     },
                     getCachedThumbnail = { uri, entry -> viewModel.getCachedCoverThumbnail(uri, entry) },
                     onLoadThumbnail = { uri, entry -> viewModel.loadCoverThumbnail(uri, entry) },
-                    onPickFolder = { folderPicker.launch(null) },
+                    onPickFolder = {
+                        (activity as? MainActivity)?.isExternalPickerActive = true
+                        folderPicker.launch(null)
+                    },
+                    onOpenSeries = { viewModel.openSeriesManagement() },
                     onPickFiles = {
+                        (activity as? MainActivity)?.isExternalPickerActive = true
                         filesPicker.launch(
                             arrayOf(
                                 "application/vnd.comicbook+zip",
@@ -428,6 +456,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                     onImportExternal = {
                         if (state.settings.externalImportFolderUri.isNullOrBlank()) {
                             openImportDialogAfterPick = true
+                            (activity as? MainActivity)?.isExternalPickerActive = true
                             externalFolderPicker.launch(null)
                         } else {
                             viewModel.openExternalImportDialog()
@@ -443,6 +472,26 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                     onBatchApplyTags = { patch, level, skipInefficient -> viewModel.batchApplyTags(patch, level, skipInefficient) },
                     onBatchParseFilenames = { overwrite, level, skipInefficient -> viewModel.batchParseFilenamesAndSave(overwrite, level, skipInefficient) },
                     onBatchRename = { tpl, pad, clean, oneshotTitle -> viewModel.batchRename(tpl, pad, clean, oneshotTitle) },
+                )
+
+                ActiveScreen.SERIES -> SeriesScreen(
+                    state = state,
+                    getCachedThumbnail = { uri, entry -> viewModel.getCachedCoverThumbnail(uri, entry) },
+                    onLoadThumbnail = { uri, entry -> viewModel.loadCoverThumbnail(uri, entry) },
+                    onOpenSeries = { viewModel.openSeriesDetail(it) },
+                    onCloseSeries = { viewModel.closeSeriesDetail() },
+                    onSaveSeriesEdits = { edits, nextSeriesName ->
+                        viewModel.batchSaveSeriesEdits(edits, nextSeriesName)
+                    },
+                    onBatchRenameSeries = { books, tpl, pad, clean, oneshotTitle ->
+                        viewModel.batchRenameItems(books, tpl, pad, clean, oneshotTitle)
+                    },
+                    onBatchCompressSeries = { books, level, skipInefficient ->
+                        viewModel.batchRecompressItems(books, level, skipInefficient)
+                    },
+                    onShowMessage = { viewModel.showStatusMessage(it) },
+                    onOpenEditor = { viewModel.openEditor(it) },
+                    onBack = { viewModel.navigateTo(ActiveScreen.LIBRARY) },
                 )
 
                 ActiveScreen.EDITOR -> {
@@ -464,6 +513,22 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                             onNotifyPagesAlreadySequential = { viewModel.notifyPagesAlreadySequential() },
                             onLoadPagePreview = { uri, entry -> viewModel.loadPagePreview(uri, entry) },
                             onLoadPageThumbnail = { uri, entry -> viewModel.loadPageListThumbnail(uri, entry) },
+                            onLoadExternalImageThumbnail = { uri -> viewModel.loadExternalImageThumbnail(uri) },
+                            onResolveAddedImages = { uris, startCounter ->
+                                viewModel.resolveAddedImages(uris, startCounter)
+                            },
+                            onApplyPageStructure = { nextKeys, newlyAdded ->
+                                viewModel.applyEditorPageStructure(nextKeys, newlyAdded)
+                            },
+                            onApplyChapterRanges = { chapters ->
+                                viewModel.applyEditorChapterRanges(chapters)
+                            },
+                            onBeforeLaunchExternalPicker = {
+                                (activity as? MainActivity)?.isExternalPickerActive = true
+                            },
+                            onAfterExternalPickerResult = {
+                                (activity as? MainActivity)?.isExternalPickerActive = false
+                            },
                         )
                     } else {
                         LaunchedEffect(Unit) {
@@ -475,6 +540,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
 
                 ActiveScreen.SETTINGS -> SettingsScreen(
                     settings = state.settings,
+                    libraryFolderName = state.currentFolderName,
                     cacheStats = state.cacheStats,
                     onUpdateSettings = { viewModel.updateSettings(it) },
                     onClearCache = { viewModel.clearAllCaches() },
@@ -482,6 +548,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                         viewModel.updateAppLanguage(languageCode)
                         AppLocaleHelper.applyLanguage(context.applicationContext, languageCode)
                     },
+                    onPickLibraryFolder = { folderPicker.launch(null) },
                     onPickExternalFolder = {
                         openImportDialogAfterPick = false
                         externalFolderPicker.launch(null)
@@ -549,7 +616,18 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
 
         val progress = state.progress
         if (progress != null) {
-            ProgressOverlayDialog(progress)
+            ProgressOverlayDialog(
+                progress = progress,
+                onCancel = { viewModel.requestCancelBatchOperation() },
+            )
+        }
+
+        val failureSummary = state.batchFailureSummary
+        if (failureSummary != null) {
+            BatchFailureSummaryDialog(
+                summary = failureSummary,
+                onDismiss = { viewModel.dismissBatchFailureSummary() },
+            )
         }
 
         if (showUnsavedExitConfirm) {
@@ -572,7 +650,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                         OutlinedButton(
                             onClick = {
                                 showUnsavedExitConfirm = false
-                                viewModel.navigateTo(ActiveScreen.LIBRARY)
+                                viewModel.navigateTo(state.editorReturnScreen)
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -631,7 +709,10 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
 }
 
 @Composable
-private fun ProgressOverlayDialog(progress: ProgressState) {
+private fun ProgressOverlayDialog(
+    progress: ProgressState,
+    onCancel: () -> Unit,
+) {
     AppAlertDialog(
         onDismissRequest = { /* non-cancelable during file write */ },
         title = { Text(progress.title) },
@@ -656,8 +737,82 @@ private fun ProgressOverlayDialog(progress: ProgressState) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (progress.cancelRequested) {
+                    Text(
+                        text = stringResource(R.string.batch_cancel_after_current),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         },
-        confirmButton = {},
+        confirmButton = {
+            if (progress.canCancel) {
+                OutlinedButton(
+                    onClick = onCancel,
+                    enabled = !progress.cancelRequested,
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (progress.cancelRequested) R.string.batch_cancelling else R.string.action_cancel,
+                        ),
+                    )
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun BatchFailureSummaryDialog(
+    summary: BatchFailureSummary,
+    onDismiss: () -> Unit,
+) {
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(summary.title) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = summary.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                HorizontalDivider()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    summary.failures.forEachIndexed { idx, item ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = item.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = item.reason,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        if (idx < summary.failures.lastIndex) {
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text(stringResource(R.string.action_close))
+            }
+        },
     )
 }

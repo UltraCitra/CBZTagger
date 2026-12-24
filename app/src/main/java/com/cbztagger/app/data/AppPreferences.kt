@@ -19,9 +19,10 @@ object AppTheme {
 
 data class AppSettings(
     val zipCompressionLevel: Int = -1,
-    val lastCompressionSliderLevel: Int = 6,
+    val lastCompressionSliderLevel: Int = 9,
     val lastBatchCompressLevel: Int = 6,
     val skipInefficientCompression: Boolean = false,
+    val compressAddedImages: Boolean = false,
     val renameTemplate: String = FileRenamer.DEFAULT_TEMPLATE,
     val issuePadding: Int = 0,
     val smartCleanup: Boolean = true,
@@ -47,12 +48,14 @@ class AppPreferences(context: Context) {
 
     fun load(): AppSettings {
         val zipLevel = prefs.getInt(KEY_ZIP_LEVEL, -1).coerceIn(-1, 9)
-        val defaultSlider = if (zipLevel in 0..9) zipLevel else 6
+        val defaultSlider = if (zipLevel in 0..9) zipLevel else 9
+        val defaultBatchCompress = if (zipLevel in 0..9) zipLevel else 6
         return AppSettings(
             zipCompressionLevel = zipLevel,
             lastCompressionSliderLevel = prefs.getInt(KEY_LAST_SLIDER_LEVEL, defaultSlider).coerceIn(0, 9),
-            lastBatchCompressLevel = prefs.getInt(KEY_LAST_BATCH_COMPRESS_LEVEL, defaultSlider).coerceIn(0, 9),
+            lastBatchCompressLevel = prefs.getInt(KEY_LAST_BATCH_COMPRESS_LEVEL, defaultBatchCompress).coerceIn(0, 9),
             skipInefficientCompression = prefs.getBoolean(KEY_SKIP_INEFFICIENT_COMPRESSION, false),
+            compressAddedImages = prefs.getBoolean(KEY_COMPRESS_ADDED_IMAGES, false),
             renameTemplate = prefs.getString(KEY_RENAME_TEMPLATE, FileRenamer.DEFAULT_TEMPLATE)
                 ?: FileRenamer.DEFAULT_TEMPLATE,
             issuePadding = prefs.getInt(KEY_ISSUE_PADDING, 0).coerceIn(0, 5),
@@ -87,6 +90,7 @@ class AppPreferences(context: Context) {
             .putInt(KEY_LAST_SLIDER_LEVEL, clampedSlider)
             .putInt(KEY_LAST_BATCH_COMPRESS_LEVEL, settings.lastBatchCompressLevel.coerceIn(0, 9))
             .putBoolean(KEY_SKIP_INEFFICIENT_COMPRESSION, settings.skipInefficientCompression)
+            .putBoolean(KEY_COMPRESS_ADDED_IMAGES, settings.compressAddedImages)
             .putString(KEY_RENAME_TEMPLATE, settings.renameTemplate)
             .putInt(KEY_ISSUE_PADDING, settings.issuePadding.coerceIn(0, 5))
             .putBoolean(KEY_SMART_CLEANUP, settings.smartCleanup)
@@ -115,6 +119,7 @@ class AppPreferences(context: Context) {
         private const val KEY_LAST_SLIDER_LEVEL = "last_compression_slider_level"
         private const val KEY_LAST_BATCH_COMPRESS_LEVEL = "last_batch_compress_level"
         private const val KEY_SKIP_INEFFICIENT_COMPRESSION = "skip_inefficient_compression"
+        private const val KEY_COMPRESS_ADDED_IMAGES = "compress_added_images"
         private const val KEY_RENAME_TEMPLATE = "rename_template"
         private const val KEY_ISSUE_PADDING = "issue_padding"
         private const val KEY_SMART_CLEANUP = "smart_cleanup"

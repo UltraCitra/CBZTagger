@@ -11,7 +11,7 @@
 **CBZTagger** is an offline Android app for editing **CBZ comic metadata (`ComicInfo.xml`)** and managing **ZIP compression**.
 
 > [!NOTE]
-> Backing up original `.cbz` files is recommended before batch editing, recompressing, or renaming large collections.
+> **Backing up original `.cbz` files** is recommended before batch editing, recompressing, or renaming large collections.
 
 ---
 
@@ -37,27 +37,32 @@ Download the latest APK from [GitHub Releases](https://github.com/UltraCitra/CBZ
 ## Key Features
 
 ### 1. Offline & Local-Only
-- Works completely offline on local storage without internet access.
-- Opens folders, subfolders, and individual `.cbz` files while preserving existing tag data without loss.
+- Works **completely offline** on local storage without internet permission.
+- Opens folders, subfolders, and individual `.cbz` files directly while preserving existing tag data without loss.
 
 ### 2. Metadata Editing & Page Management
 - Edit series, issue/volume numbers, authors, summary, and other core comic metadata.
-- Auto-extract metadata from English and Korean filenames, and fill series-based titles in one tap.
-- Assign cover, story, double-page, and other page types individually or across page ranges, and manage page bookmarks.
+- **Auto-extract metadata** from English and Korean filenames, and fill series-based titles in one tap.
+- Assign cover, story, double-page, and other **page types** individually or across page ranges, and manage **bookmarks** via bulk editor or preview long-press.
+- **Reorder pages, add or remove image files**, and organize chapter filename prefixes directly inside `.cbz` archives without recompressing existing images.
 
-### 3. ZIP Compression & Batch Tools
-- **Keep Original** updates `ComicInfo.xml` quickly without recompressing images, and **Compress** supports levels 0–9.
+### 3. Series Management
+- Browse your library grouped by **series and unassigned books**, and move books into new or existing series.
+- Supports **bulk series metadata editing**, **issue number ordering**, and **series batch renaming**.
+
+### 4. ZIP Compression & Batch Tools
+- Updates `ComicInfo.xml` and page structures quickly **without recompressing existing images** by default; optional settings allow **recompressing on save** or **compressing newly added images only**.
 - Automatically optimizes image compression so files do not grow larger.
-- Supports **Batch Compress**, **Batch Edit Tags**, **Batch Extract from Filenames**, **Batch Rename**, and **Batch Delete** in the library.
+- Supports **Batch Compress**, **Batch Edit Tags**, **Batch Extract from Filenames**, **Batch Rename**, and **Batch Delete**, with safe mid-batch cancellation and failure summaries.
 
-### 4. Import External Image Folders
-- Packs external image folders and nested subfolders into a single `.cbz` archive while preserving folder structure.
+### 5. Import External Image Folders
+- Packs external image folders and nested subfolders into a **single `.cbz` archive** while preserving folder structure.
 - Supports keeping original filenames, sequential renumbering, and removing source folders after import.
 
-### 5. E-Ink Mode & Library Cache
-- Dedicated **E-Ink Mode** with high-contrast Light/Dark themes and a minimal, flicker-free UI.
-- Replaces scrolling with page-by-page navigation supporting swipe, direct page jump, volume keys, page keys, and directional keys.
-- **Library Cache** speeds up library loading on startup.
+### 6. E-Ink Mode & Library Cache
+- Dedicated **E-Ink Mode** with high-contrast Light/Dark themes and an animation-free, flicker-free UI across screens and dialogs.
+- Replaces scrolling with **page-by-page navigation** supporting swipe, direct page jump, and hardware volume, page, and directional keys (including inside dialogs).
+- **Library Cache** speeds up startup and automatically reuses cached metadata and cover thumbnails even when `.cbz` files are moved between folders.
 
 ---
 

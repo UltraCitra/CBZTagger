@@ -18,7 +18,6 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +32,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cbztagger.app.R
 import com.cbztagger.app.ui.theme.LocalEInkMode
+
+/**
+ * Removes CR/LF characters from pasted or typed input in single-line metadata fields.
+ */
+fun stripNewlines(text: String): String =
+    if ('\n' in text || '\r' in text) text.replace("\r", "").replace("\n", "") else text
 
 /**
  * Shared metadata text field with single-line ellipsized label so empty and filled fields
@@ -50,25 +55,13 @@ fun EditorTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     trailingIcon: @Composable (() -> Unit)? = null,
 ) {
-    OutlinedTextField(
+    AppTextField(
         value = value,
-        onValueChange = onValueChange,
-        label = {
-            Text(
-                text = label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        onValueChange = { raw ->
+            onValueChange(if (singleLine) stripNewlines(raw) else raw)
         },
-        placeholder = placeholder?.let {
-            {
-                Text(
-                    text = it,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        },
+        label = label,
+        placeholder = placeholder,
         singleLine = singleLine,
         minLines = minLines,
         maxLines = maxLines,
@@ -276,7 +269,7 @@ fun AuthorCreditInput(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Switch(
+            AppSwitch(
                 checked = separateAuthors,
                 onCheckedChange = { checked -> setSeparate(checked) },
             )

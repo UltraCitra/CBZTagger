@@ -232,23 +232,3 @@ data class BatchTagPatch(
             notes,
         ).any { !it.isNullOrBlank() } || year != null || volume != null || count != null
 }
-
-enum class ZipCompressionOption(val level: Int, val label: String, val description: String) {
-    KEEP_ORIGINAL(-1, "기존 유지 (재압축 안 함)", "기존 이미지 압축 방식을 유지하고 ComicInfo.xml만 빠르게 갱신"),
-    STORE(0, "0 - 무압축 (Store)", "압축 없이 저장 (만화 뷰어 로딩 속도 최상)"),
-    LEVEL_1(1, "1 - 가장 빠름", "Deflate 최소 압축 (빠른 저장)"),
-    LEVEL_2(2, "2", "Deflate 2단계"),
-    LEVEL_3(3, "3", "Deflate 3단계"),
-    LEVEL_4(4, "4", "Deflate 4단계"),
-    LEVEL_5(5, "5", "Deflate 5단계"),
-    LEVEL_6(6, "6 - 보통 (기본 Deflate)", "Deflate 표준 압축"),
-    LEVEL_7(7, "7", "Deflate 7단계"),
-    LEVEL_8(8, "8", "Deflate 8단계"),
-    LEVEL_9(9, "9 - 최대 압축", "Deflate 최대 압축 (최소 용량)"),
-    ;
-
-    companion object {
-        fun fromLevel(level: Int): ZipCompressionOption =
-            entries.firstOrNull { it.level == level } ?: KEEP_ORIGINAL
-    }
-}

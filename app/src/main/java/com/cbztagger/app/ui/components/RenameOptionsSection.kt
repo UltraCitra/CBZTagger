@@ -23,15 +23,11 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -77,15 +73,22 @@ fun RenameOptionsSection(
     var showOneshotInfoDialog by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
+        AppTextField(
             value = templateField,
             onValueChange = { next ->
-                templateField = next
-                if (next.text != template) {
-                    onTemplateChange(next.text)
+                val cleaned = stripNewlines(next.text)
+                val sanitized = if (cleaned != next.text) {
+                    val pos = next.selection.end.coerceAtMost(cleaned.length)
+                    next.copy(text = cleaned, selection = TextRange(pos))
+                } else {
+                    next
+                }
+                templateField = sanitized
+                if (sanitized.text != template) {
+                    onTemplateChange(sanitized.text)
                 }
             },
-            label = { Text(templateLabel) },
+            label = templateLabel,
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -206,7 +209,6 @@ fun RenameOptionsSection(
         }
 
         // Collapsible advanced options (padding, smart cleanup, oneshot title)
-        HorizontalDivider()
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -297,7 +299,7 @@ fun RenameOptionsSection(
                                 .weight(1f)
                                 .padding(end = 12.dp),
                         )
-                        Switch(
+                        AppSwitch(
                             checked = smartCleanup,
                             onCheckedChange = onSmartCleanupChange,
                         )
@@ -333,7 +335,7 @@ fun RenameOptionsSection(
                                     .size(16.dp),
                             )
                         }
-                        Switch(
+                        AppSwitch(
                             checked = useTitleForOneshot,
                             onCheckedChange = onUseTitleForOneshotChange,
                         )
@@ -346,7 +348,7 @@ fun RenameOptionsSection(
                             .clickable { onSmartCleanupChange(!smartCleanup) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(
+                        AppCheckbox(
                             checked = smartCleanup,
                             onCheckedChange = onSmartCleanupChange,
                         )
@@ -364,7 +366,7 @@ fun RenameOptionsSection(
                             .clickable { onUseTitleForOneshotChange(!useTitleForOneshot) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(
+                        AppCheckbox(
                             checked = useTitleForOneshot,
                             onCheckedChange = onUseTitleForOneshotChange,
                         )
