@@ -15,6 +15,9 @@ import com.cbztagger.app.core.ComicInfo
 import com.cbztagger.app.core.ExternalFolderImporter
 import com.cbztagger.app.core.FileRenamer
 import com.cbztagger.app.core.FilenameParser
+import com.cbztagger.app.core.IntegrityCheckMode
+import com.cbztagger.app.core.IntegrityCheckResult
+import com.cbztagger.app.core.IntegrityFileReport
 import com.cbztagger.app.core.LibraryFolderTree
 import com.cbztagger.app.core.PageBatchHelper
 import com.cbztagger.app.data.AppLanguage
@@ -141,6 +144,7 @@ data class MainUiState(
     val externalImport: ExternalImportUiState? = null,
     val progress: ProgressState? = null,
     val batchFailureSummary: BatchFailureSummary? = null,
+    val integrityCheckResult: IntegrityCheckResult? = null,
     val statusMessage: String? = null,
 ) {
     val isSelectionMode: Boolean get() = selectedUris.isNotEmpty()
@@ -170,6 +174,73 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissBatchFailureSummary() {
         _uiState.update { it.copy(batchFailureSummary = null) }
+    }
+
+    fun dismissIntegrityCheckResult() {
+        _uiState.update { it.copy(integrityCheckResult = null) }
+    }
+
+    fun openEditorFromIntegrityReport(uriString: String) {
+        val target = _uiState.value.items.firstOrNull { it.uri.toString() == uriString }
+        _uiState.update { it.copy(integrityCheckResult = null) }
+        if (target != null) {
+            openEditor(target)
+        }
+    }
+
+    fun runLibraryIntegrityCheck(
+        mode: IntegrityCheckMode,
+        targetItems: List<CbzDocumentItem>? = null,
+    ) {
+        val targets = targetItems ?: _uiState.value.items
+        if (targets.isEmpty()) return
+
+        viewModelScope.launch {
+            batchCancelRequested.set(false)
+            val reports = mutableListOf<IntegrityFileReport>()
+            var checkedCount = 0
+            var cancelled = false
+
+            for ((idx, item) in targets.withIndex()) {
+                if (batchCancelRequested.get()) {
+                    cancelled = true
+                    break
+                }
+                _uiState.update {
+                    it.copy(
+                        progress = ProgressState(
+                            title = str(R.string.progress_integrity_check, idx + 1, targets.size),
+                            detail = item.displayName,
+                            current = idx,
+                            total = targets.size,
+                            canCancel = true,
+                            cancelRequested = batchCancelRequested.get(),
+                        ),
+                    )
+                }
+                val issues = repo.checkArchiveIntegrity(item.uri, mode)
+                checkedCount++
+                if (issues.isNotEmpty()) {
+                    reports += IntegrityFileReport(
+                        uriString = item.uri.toString(),
+                        displayName = item.displayName,
+                        issues = issues,
+                    )
+                }
+            }
+
+            _uiState.update {
+                it.copy(
+                    progress = null,
+                    integrityCheckResult = IntegrityCheckResult(
+                        mode = mode,
+                        totalChecked = checkedCount,
+                        cancelled = cancelled,
+                        reports = reports,
+                    ),
+                )
+            }
+        }
     }
 
     private fun formatErrorReason(err: Throwable): String {

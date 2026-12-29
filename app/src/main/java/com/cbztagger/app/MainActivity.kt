@@ -91,6 +91,7 @@ import com.cbztagger.app.ui.components.EInkPageTurnDispatcher
 import com.cbztagger.app.ui.components.LocalEInkPageTurnDispatcher
 import com.cbztagger.app.ui.ProgressState
 import com.cbztagger.app.ui.dialogs.ExternalImportDialog
+import com.cbztagger.app.ui.dialogs.IntegrityCheckResultDialog
 import com.cbztagger.app.ui.screens.EditorScreen
 import com.cbztagger.app.ui.screens.LibraryScreen
 import com.cbztagger.app.ui.screens.SeriesScreen
@@ -462,6 +463,9 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                             viewModel.openExternalImportDialog()
                         }
                     },
+                    onStartIntegrityCheck = { mode ->
+                        viewModel.runLibraryIntegrityCheck(mode)
+                    },
                     onOpenSettings = { viewModel.navigateTo(ActiveScreen.SETTINGS) },
                     onOpenEditor = { viewModel.openEditor(it) },
                     onToggleSelect = { viewModel.toggleSelection(it) },
@@ -627,6 +631,15 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
             BatchFailureSummaryDialog(
                 summary = failureSummary,
                 onDismiss = { viewModel.dismissBatchFailureSummary() },
+            )
+        }
+
+        val integrityResult = state.integrityCheckResult
+        if (integrityResult != null) {
+            IntegrityCheckResultDialog(
+                result = integrityResult,
+                onOpenBook = { uriStr -> viewModel.openEditorFromIntegrityReport(uriStr) },
+                onDismiss = { viewModel.dismissIntegrityCheckResult() },
             )
         }
 

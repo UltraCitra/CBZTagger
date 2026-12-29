@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
@@ -97,6 +98,7 @@ import androidx.compose.ui.unit.dp
 import com.cbztagger.app.R
 import com.cbztagger.app.core.BatchTagPatch
 import com.cbztagger.app.core.FileRenamer
+import com.cbztagger.app.core.IntegrityCheckMode
 import com.cbztagger.app.core.LibraryFolderNode
 import com.cbztagger.app.core.LibraryFolderTree
 import com.cbztagger.app.data.CbzDocumentItem
@@ -117,6 +119,7 @@ import com.cbztagger.app.ui.components.ZipCompressionSlider
 import com.cbztagger.app.ui.components.eInkCardBorder
 import com.cbztagger.app.ui.components.localizeCompressionSummary
 import com.cbztagger.app.ui.components.stripNewlines
+import com.cbztagger.app.ui.dialogs.IntegrityCheckModeDialog
 import com.cbztagger.app.ui.theme.LocalEInkMode
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -148,6 +151,7 @@ fun LibraryScreen(
     onOpenSeries: () -> Unit,
     onPickFiles: () -> Unit,
     onImportExternal: () -> Unit,
+    onStartIntegrityCheck: (IntegrityCheckMode) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenEditor: (CbzDocumentItem) -> Unit,
     onToggleSelect: (Uri) -> Unit,
@@ -166,6 +170,7 @@ fun LibraryScreen(
     var showBatchRename by remember { mutableStateOf(false) }
     var showEInkBatchActions by remember { mutableStateOf(false) }
     var showEInkToolsDialog by remember { mutableStateOf(false) }
+    var showIntegrityModeDialog by remember { mutableStateOf(false) }
     var fabExpanded by remember { mutableStateOf(false) }
     val isEInk = LocalEInkMode.current
     LaunchedEffect(state.isSelectionMode, state.items.isEmpty(), isEInk) {
@@ -351,6 +356,37 @@ fun LibraryScreen(
                                     Icon(
                                         imageVector = Icons.Default.LibraryAdd,
                                         contentDescription = stringResource(R.string.library_cd_import_external),
+                                    )
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shadowElevation = 2.dp,
+                                    modifier = Modifier.clickable {
+                                        fabExpanded = false
+                                        showIntegrityModeDialog = true
+                                    },
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.integrity_title),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
+                                SmallFloatingActionButton(
+                                    onClick = {
+                                        fabExpanded = false
+                                        showIntegrityModeDialog = true
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.FactCheck,
+                                        contentDescription = stringResource(R.string.integrity_title),
                                     )
                                 }
                             }
@@ -649,6 +685,26 @@ fun LibraryScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.library_cd_import_external))
                     }
+                    OutlinedButton(
+                        onClick = {
+                            showEInkToolsDialog = false
+                            showIntegrityModeDialog = true
+                        },
+                        enabled = state.items.isNotEmpty(),
+                        border = BorderStroke(
+                            1.dp,
+                            if (state.items.isNotEmpty()) {
+                                MaterialTheme.colorScheme.outline
+                            } else {
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                            },
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.FactCheck, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.integrity_title))
+                    }
                 }
             },
             confirmButton = {
@@ -656,6 +712,17 @@ fun LibraryScreen(
                     onClick = { showEInkToolsDialog = false },
                     text = stringResource(R.string.action_close),
                 )
+            },
+        )
+    }
+
+    if (showIntegrityModeDialog && state.items.isNotEmpty()) {
+        IntegrityCheckModeDialog(
+            totalBooks = state.items.size,
+            onDismiss = { showIntegrityModeDialog = false },
+            onSelectMode = { mode ->
+                showIntegrityModeDialog = false
+                onStartIntegrityCheck(mode)
             },
         )
     }

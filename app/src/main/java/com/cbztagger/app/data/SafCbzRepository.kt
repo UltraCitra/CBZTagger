@@ -13,10 +13,14 @@ import com.cbztagger.app.core.CacheCandidateMeta
 import com.cbztagger.app.core.CacheMatchKind
 import com.cbztagger.app.core.CbzArchive
 import com.cbztagger.app.core.CbzFolderScanner
+import com.cbztagger.app.core.CbzIntegrityChecker
 import com.cbztagger.app.core.CbzSummary
 import com.cbztagger.app.core.CbzWriteResult
 import com.cbztagger.app.core.ComicInfo
 import com.cbztagger.app.core.ExternalFolderImporter
+import com.cbztagger.app.core.IntegrityCheckMode
+import com.cbztagger.app.core.IntegrityIssue
+import com.cbztagger.app.core.IntegrityIssueCode
 import com.cbztagger.app.core.FolderEntry
 import com.cbztagger.app.core.LibraryCacheMatcher
 import com.cbztagger.app.core.NaturalOrderComparator
@@ -470,6 +474,28 @@ class SafCbzRepository(private val context: Context) {
                 relativeFolder = relativeFolder,
                 lastModified = lastMod,
             )
+        }
+    }
+
+    suspend fun checkArchiveIntegrity(
+        uri: Uri,
+        mode: IntegrityCheckMode,
+    ): List<IntegrityIssue> = withContext(Dispatchers.IO) {
+        runCatching {
+            withTempCopy(uri) { tempFile ->
+                val validator: ((ByteArray) -> Boolean)? = if (mode == IntegrityCheckMode.DEEP) {
+                    { bytes ->
+                        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                        opts.outWidth > 0 && opts.outHeight > 0
+                    }
+                } else {
+                    null
+                }
+                CbzIntegrityChecker.inspectFile(tempFile, mode, validator)
+            }
+        }.getOrElse { err ->
+            listOf(IntegrityIssue(IntegrityIssueCode.CORRUPT_ARCHIVE, err.localizedMessage ?: err.message))
         }
     }
 
