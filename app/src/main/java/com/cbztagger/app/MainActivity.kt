@@ -484,8 +484,8 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                     onLoadThumbnail = { uri, entry -> viewModel.loadCoverThumbnail(uri, entry) },
                     onOpenSeries = { viewModel.openSeriesDetail(it) },
                     onCloseSeries = { viewModel.closeSeriesDetail() },
-                    onSaveSeriesEdits = { edits, nextSeriesName ->
-                        viewModel.batchSaveSeriesEdits(edits, nextSeriesName)
+                    onSaveSeriesEdits = { edits, nextSeriesName, openEditorUri ->
+                        viewModel.batchSaveSeriesEdits(edits, nextSeriesName, openEditorUri)
                     },
                     onBatchRenameSeries = { books, tpl, pad, clean, oneshotTitle ->
                         viewModel.batchRenameItems(books, tpl, pad, clean, oneshotTitle)
@@ -552,9 +552,13 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                         viewModel.updateAppLanguage(languageCode)
                         AppLocaleHelper.applyLanguage(context.applicationContext, languageCode)
                     },
-                    onPickLibraryFolder = { folderPicker.launch(null) },
+                    onPickLibraryFolder = {
+                        (activity as? MainActivity)?.isExternalPickerActive = true
+                        folderPicker.launch(null)
+                    },
                     onPickExternalFolder = {
                         openImportDialogAfterPick = false
+                        (activity as? MainActivity)?.isExternalPickerActive = true
                         externalFolderPicker.launch(null)
                     },
                     onBack = { viewModel.navigateTo(ActiveScreen.LIBRARY) },
@@ -570,9 +574,11 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                 initialSequentialRename = state.settings.sequentialRenameOnExternalImport,
                 onChangeSourceFolder = {
                     openImportDialogAfterPick = true
+                    (activity as? MainActivity)?.isExternalPickerActive = true
                     externalFolderPicker.launch(null)
                 },
                 onChangeDestFolder = {
+                    (activity as? MainActivity)?.isExternalPickerActive = true
                     importDestFolderPicker.launch(null)
                 },
                 onDismiss = { viewModel.dismissExternalImportDialog() },

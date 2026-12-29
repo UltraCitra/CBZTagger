@@ -108,7 +108,7 @@ class AppPreferences(context: Context) {
             .putString(KEY_APP_LANGUAGE, AppLanguage.normalize(settings.appLanguage))
             .putString(KEY_APP_THEME, AppTheme.normalize(settings.appTheme))
             .putBoolean(KEY_EINK_MODE, settings.eInkMode)
-            .commit()
+            .apply()
     }
 
     companion object {

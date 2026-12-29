@@ -121,9 +121,18 @@ class SafCbzRepository(private val context: Context) {
     }
 
     fun closeEditorSessionImmediate() {
-        editorSessionFile?.delete()
-        editorSessionFile = null
-        editorSessionUri = null
+        if (sessionMutex.tryLock()) {
+            try {
+                editorSessionFile?.delete()
+                editorSessionFile = null
+                editorSessionUri = null
+            } finally {
+                sessionMutex.unlock()
+            }
+        } else {
+            // An I/O coroutine currently holds the lock; defer deletion to JVM exit rather than racing
+            editorSessionFile?.deleteOnExit()
+        }
     }
 
     suspend fun listFolder(
@@ -198,15 +207,22 @@ class SafCbzRepository(private val context: Context) {
 
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext emptyList()
         val cbzDocs = mutableListOf<Pair<DocumentFile, String>>()
-        val queue = ArrayDeque<Pair<DocumentFile, String>>().apply { addLast(root to "") }
+        val visitedDirs = HashSet<String>()
+        val maxDepth = 32
+        val queue = ArrayDeque<Triple<DocumentFile, String, Int>>().apply {
+            visitedDirs.add(root.uri.toString())
+            addLast(Triple(root, "", 0))
+        }
         while (queue.isNotEmpty()) {
-            val (dir, rel) = queue.removeFirst()
+            val (dir, rel, depth) = queue.removeFirst()
             for (child in dir.listFiles()) {
                 val name = child.name.orEmpty()
                 if (name.isBlank() || name.startsWith(".")) continue
                 if (child.isDirectory) {
-                    val nextRel = if (rel.isEmpty()) name else "$rel/$name"
-                    queue.addLast(child to nextRel)
+                    if (depth < maxDepth && visitedDirs.add(child.uri.toString())) {
+                        val nextRel = if (rel.isEmpty()) name else "$rel/$name"
+                        queue.addLast(Triple(child, nextRel, depth + 1))
+                    }
                 } else if (child.isFile && CbzFolderScanner.isCbzFilename(name)) {
                     cbzDocs += child to rel
                 }
@@ -611,28 +627,42 @@ class SafCbzRepository(private val context: Context) {
         skipInefficientCompression: Boolean = false,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): CbzWriteResult = withContext(Dispatchers.IO) {
-        val addEntries = LinkedHashMap<String, ByteArray>(addEntryUris.size)
-        for ((entryName, srcUri) in addEntryUris) {
-            val bytes = context.contentResolver.openInputStream(srcUri)?.use { it.readBytes() }
-                ?: throw IllegalStateException(
-                    context.getString(R.string.err_cannot_read_image, entryName),
+        val addEntryFiles = LinkedHashMap<String, File>(addEntryUris.size)
+        try {
+            for ((entryName, srcUri) in addEntryUris) {
+                val staged = File.createTempFile("addimg_", ".tmp", context.cacheDir)
+                try {
+                    val input = context.contentResolver.openInputStream(srcUri)
+                        ?: throw IllegalStateException(str(R.string.err_cannot_read_image, entryName))
+                    input.use { src ->
+                        FileOutputStream(staged).use { dst ->
+                            src.copyTo(dst, bufferSize = 64 * 1024)
+                        }
+                    }
+                    addEntryFiles[entryName] = staged
+                } catch (e: Exception) {
+                    staged.delete()
+                    throw e
+                }
+            }
+            withTempCopy(uri) { tempFile ->
+                val result = CbzArchive.writeComicInfo(
+                    file = tempFile,
+                    comicInfo = comicInfo,
+                    compressionLevel = compressionLevel,
+                    entryRenames = entryRenames,
+                    removeEntryNames = removeEntryNames,
+                    addEntryFiles = addEntryFiles,
+                    addEntriesCompressionLevel = addEntriesCompressionLevel,
+                    skipInefficientCompression = skipInefficientCompression,
+                    onProgress = onProgress,
                 )
-            addEntries[entryName] = bytes
-        }
-        withTempCopy(uri) { tempFile ->
-            val result = CbzArchive.writeComicInfo(
-                file = tempFile,
-                comicInfo = comicInfo,
-                compressionLevel = compressionLevel,
-                entryRenames = entryRenames,
-                removeEntryNames = removeEntryNames,
-                addEntries = addEntries,
-                addEntriesCompressionLevel = addEntriesCompressionLevel,
-                skipInefficientCompression = skipInefficientCompression,
-                onProgress = onProgress,
-            )
-            writeBackToUri(tempFile, uri)
-            result
+                writeBackToUri(tempFile, uri)
+                val summary = runCatching { CbzArchive.inspect(tempFile) }.getOrNull()
+                result.copy(summary = summary)
+            }
+        } finally {
+            addEntryFiles.values.forEach { it.delete() }
         }
     }
 
@@ -650,7 +680,8 @@ class SafCbzRepository(private val context: Context) {
                 onProgress = onProgress,
             )
             writeBackToUri(tempFile, uri)
-            result
+            val summary = runCatching { CbzArchive.inspect(tempFile) }.getOrNull()
+            result.copy(summary = summary)
         }
     }
 
@@ -668,8 +699,23 @@ class SafCbzRepository(private val context: Context) {
                 onProgress = onProgress,
             )
             writeBackToUri(tempFile, uri)
-            result
+            val summary = runCatching { CbzArchive.inspect(tempFile) }.getOrNull()
+            result.copy(summary = summary)
         }
+    }
+
+    suspend fun queryLastModified(uri: Uri): Long = withContext(Dispatchers.IO) {
+        runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getLong(0) else 0L
+            } ?: 0L
+        }.getOrDefault(0L)
     }
 
     /**
@@ -680,6 +726,29 @@ class SafCbzRepository(private val context: Context) {
     suspend fun renameDocument(uri: Uri, newDisplayName: String): Pair<Uri, String>? = withContext(Dispatchers.IO) {
         val currentName = resolveDisplayName(uri)
         if (currentName == newDisplayName) return@withContext (uri to currentName)
+
+        // Android's ExternalStorageProvider (FAT/FUSE/sdcardfs) is case-insensitive:
+        // directly renaming "title.cbz" -> "Title.cbz" causes the provider to detect a self-collision
+        // and append " (1)". Perform a two-step rename via a temporary filename for case-only changes.
+        if (currentName.equals(newDisplayName, ignoreCase = true)) {
+            val tempName = "__cbztag_case_${System.nanoTime() and 0xFFFFFL}.cbz"
+            val tempUri = runCatching {
+                DocumentsContract.renameDocument(context.contentResolver, uri, tempName)
+            }.getOrNull() ?: return@withContext null
+
+            val finalUri = runCatching {
+                DocumentsContract.renameDocument(context.contentResolver, tempUri, newDisplayName)
+            }.getOrNull()
+            if (finalUri != null) {
+                val actualName = resolveDisplayName(finalUri)
+                return@withContext (finalUri to actualName)
+            }
+            // Roll back to original name if the second rename step failed
+            runCatching {
+                DocumentsContract.renameDocument(context.contentResolver, tempUri, currentName)
+            }
+            return@withContext null
+        }
 
         val renamedUri = runCatching {
             DocumentsContract.renameDocument(context.contentResolver, uri, newDisplayName)

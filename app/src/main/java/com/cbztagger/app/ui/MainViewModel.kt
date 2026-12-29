@@ -192,6 +192,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         mode: IntegrityCheckMode,
         targetItems: List<CbzDocumentItem>? = null,
     ) {
+        if (isBusy()) return
         val targets = targetItems ?: _uiState.value.items
         if (targets.isEmpty()) return
 
@@ -571,12 +572,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun isBusy(): Boolean = _uiState.value.progress != null
+
+    private suspend fun buildUpdatedItemFromWrite(
+        item: CbzDocumentItem,
+        writeResult: com.cbztagger.app.core.CbzWriteResult,
+    ): CbzDocumentItem {
+        val summary = writeResult.summary
+        if (summary != null) {
+            val lastMod = repo.queryLastModified(item.uri).takeIf { it > 0L } ?: System.currentTimeMillis()
+            return item.copy(
+                sizeBytes = writeResult.afterBytes,
+                lastModified = lastMod,
+                pageCount = summary.pageNames.size,
+                hasComicInfo = summary.hasComicInfo,
+                comicInfo = summary.comicInfo,
+                compressionSummary = summary.compressionSummary,
+                coverEntryName = summary.pageNames.firstOrNull(),
+            )
+        }
+        return repo.inspectUri(
+            uri = item.uri,
+            knownName = item.displayName,
+            parentDocId = item.parentDocId,
+            relativeFolder = item.relativeFolder,
+        )
+    }
+
     fun openSingleFile(uri: Uri) {
+        if (isBusy()) return
         viewModelScope.launch {
             _uiState.update { it.copy(progress = ProgressState(str(R.string.progress_opening_file))) }
             runCatching { repo.inspectUri(uri) }
                 .onSuccess { item ->
-                    _uiState.update { it.copy(progress = null) }
+                    _uiState.update {
+                        it.copy(
+                            progress = null,
+                            statusMessage = if (item.pageCount == 0) str(R.string.pages_empty) else it.statusMessage,
+                        )
+                    }
                     openEditor(item)
                 }
                 .onFailure { err ->
@@ -793,6 +827,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveEditorComicInfo(navigateBackAfterSave: Boolean = false) {
+        if (isBusy()) return
         val ed = _uiState.value.editor ?: return
         val hasStructureOrRename = ed.pendingSequentialPageRename ||
             ed.hasPendingPageStructureChange ||
@@ -855,13 +890,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (archiveStructureChanged || navigateBackAfterSave) {
                     repo.closeEditorSession()
                 }
-                val refreshed = repo.inspectUri(
-                    uri = ed.item.uri,
-                    knownName = ed.item.displayName,
-                    parentDocId = ed.item.parentDocId,
-                    relativeFolder = ed.item.relativeFolder,
-                )
-                val updatedPageNames = if (archiveStructureChanged && !navigateBackAfterSave) {
+                val refreshed = buildUpdatedItemFromWrite(ed.item, res)
+                val updatedPageNames = res.summary?.pageNames ?: if (archiveStructureChanged && !navigateBackAfterSave) {
                     runCatching { repo.loadPageNames(ed.item.uri) }.getOrElse { ed.displayedPageNames }
                 } else if (archiveStructureChanged) {
                     ed.displayedPageNames
@@ -871,13 +901,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 Triple(res, refreshed, updatedPageNames)
             }.onSuccess { (res, refreshed, updatedPageNames) ->
                 _uiState.update { state ->
+                    val latestEd = state.editor ?: ed
+                    val finalPageNames = updatedPageNames.ifEmpty { latestEd.pageNames }
                     state.copy(
                         screen = if (navigateBackAfterSave) state.editorReturnScreen else state.screen,
                         items = sortLibraryItems(state.items.map { if (it.uri == refreshed.uri) refreshed else it }),
-                        editor = ed.copy(
+                        editor = latestEd.copy(
                             item = refreshed,
                             draft = refreshed.comicInfo,
-                            pageNames = updatedPageNames,
+                            pageNames = finalPageNames,
                             pendingSequentialPageRename = false,
                             pendingPageKeys = null,
                             pendingAddedPages = emptyMap(),
@@ -901,22 +933,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteEditorComicInfo() {
+        if (isBusy()) return
         val ed = _uiState.value.editor ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(progress = ProgressState(str(R.string.progress_deleting_xml), detail = ed.item.displayName)) }
             runCatching {
-                repo.removeComicInfo(ed.item.uri, compressionLevel = -1)
-                repo.inspectUri(
-                    uri = ed.item.uri,
-                    knownName = ed.item.displayName,
-                    parentDocId = ed.item.parentDocId,
-                    relativeFolder = ed.item.relativeFolder,
-                )
+                val res = repo.removeComicInfo(ed.item.uri, compressionLevel = -1)
+                buildUpdatedItemFromWrite(ed.item, res)
             }.onSuccess { refreshed ->
                 _uiState.update { state ->
+                    val latestEd = state.editor ?: ed
                     state.copy(
                         items = sortLibraryItems(state.items.map { if (it.uri == refreshed.uri) refreshed else it }),
-                        editor = ed.copy(item = refreshed, draft = refreshed.comicInfo, isDirty = false),
+                        editor = latestEd.copy(item = refreshed, draft = refreshed.comicInfo, isDirty = false),
                         progress = null,
                         statusMessage = str(R.string.msg_xml_deleted),
                     )
@@ -934,12 +963,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun renameEditorFile(newName: String) {
+        if (isBusy()) return
         val ed = _uiState.value.editor ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(progress = ProgressState(str(R.string.progress_renaming_file), detail = newName)) }
             val renamed = repo.renameDocument(ed.item.uri, newName)
             if (renamed != null) {
                 val (renamedUri, actualName) = renamed
+                repo.closeEditorSession()
                 val refreshed = runCatching {
                     repo.inspectUri(
                         uri = renamedUri,
@@ -952,9 +983,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 moveCachedCoverThumbnail(ed.item.uri, renamedUri, refreshed.coverEntryName ?: ed.item.coverEntryName)
                 _uiState.update { state ->
+                    val latestEd = state.editor ?: ed
                     state.copy(
                         items = sortLibraryItems(state.items.map { if (it.uri == ed.item.uri) refreshed else it }),
-                        editor = ed.copy(item = refreshed),
+                        editor = latestEd.copy(item = refreshed),
                         progress = null,
                         statusMessage = str(R.string.msg_rename_complete, actualName),
                     )
@@ -1116,6 +1148,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         deleteSourceAfterImport: Boolean,
         sequentialRename: Boolean = false,
     ) {
+        if (isBusy()) return
         val importState = _uiState.value.externalImport ?: return
         if (selectedCandidates.isEmpty()) return
 
@@ -1232,6 +1265,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // --- Batch Operations ---
 
     fun batchDeleteSelectedFiles() {
+        if (isBusy()) return
         val targets = _uiState.value.selectedItems
         if (targets.isEmpty()) return
         viewModelScope.launch {
@@ -1316,7 +1350,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         targetLevel: Int,
         skipInefficientCompression: Boolean = _uiState.value.settings.skipInefficientCompression,
     ) {
-        if (targets.isEmpty()) return
+        if (isBusy() || targets.isEmpty()) return
         val clampedLevel = targetLevel.coerceIn(0, 9)
         val updatedSettings = _uiState.value.settings.copy(
             lastBatchCompressLevel = clampedLevel,
@@ -1358,12 +1392,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     beforeTotal += res.beforeBytes
                     afterTotal += res.afterBytes
-                    updatedMap[item.uri] = repo.inspectUri(
-                        uri = item.uri,
-                        knownName = item.displayName,
-                        parentDocId = item.parentDocId,
-                        relativeFolder = item.relativeFolder,
-                    )
+                    updatedMap[item.uri] = buildUpdatedItemFromWrite(item, res)
                     successCount++
                 }.onFailure { err ->
                     failures += BatchFailureItem(item.displayName, formatErrorReason(err))
@@ -1410,7 +1439,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun batchSaveSeriesEdits(
         edits: List<Pair<CbzDocumentItem, ComicInfo>>,
         nextSeriesName: String? = null,
+        openEditorAfterSaveUri: Uri? = null,
     ) {
+        if (isBusy()) return
         val targets = edits.filter { (item, updated) -> updated != item.comicInfo }
         if (targets.isEmpty()) return
 
@@ -1440,17 +1471,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 runCatching {
-                    repo.saveComicInfo(
+                    val res = repo.saveComicInfo(
                         uri = item.uri,
                         comicInfo = updatedInfo,
                         compressionLevel = -1,
                     )
-                    updatedMap[item.uri] = repo.inspectUri(
-                        uri = item.uri,
-                        knownName = item.displayName,
-                        parentDocId = item.parentDocId,
-                        relativeFolder = item.relativeFolder,
-                    )
+                    updatedMap[item.uri] = buildUpdatedItemFromWrite(item, res)
                     successCount++
                 }.onFailure { err ->
                     failures += BatchFailureItem(item.displayName, formatErrorReason(err))
@@ -1489,6 +1515,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             persistLibraryCacheIfEnabled(_uiState.value.items)
+            if (openEditorAfterSaveUri != null && failures.isEmpty() && !cancelled) {
+                val targetItem = _uiState.value.items.firstOrNull { it.uri == openEditorAfterSaveUri }
+                if (targetItem != null) {
+                    openEditor(targetItem)
+                }
+            }
         }
     }
 
@@ -1497,6 +1529,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         compressionLevel: Int,
         skipInefficientCompression: Boolean = _uiState.value.settings.skipInefficientCompression,
     ) {
+        if (isBusy()) return
         val targets = _uiState.value.selectedItems
         if (targets.isEmpty() || !patch.hasChanges) return
         if (compressionLevel in 0..9 && skipInefficientCompression != _uiState.value.settings.skipInefficientCompression) {
@@ -1530,18 +1563,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 runCatching {
                     val merged = item.comicInfo.applyBatchPatch(patch)
-                    repo.saveComicInfo(
+                    val res = repo.saveComicInfo(
                         uri = item.uri,
                         comicInfo = merged,
                         compressionLevel = compressionLevel,
                         skipInefficientCompression = skipInefficientCompression,
                     )
-                    updatedMap[item.uri] = repo.inspectUri(
-                        uri = item.uri,
-                        knownName = item.displayName,
-                        parentDocId = item.parentDocId,
-                        relativeFolder = item.relativeFolder,
-                    )
+                    updatedMap[item.uri] = buildUpdatedItemFromWrite(item, res)
                     successCount++
                 }.onFailure { err ->
                     failures += BatchFailureItem(item.displayName, formatErrorReason(err))
@@ -1582,6 +1610,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         compressionLevel: Int,
         skipInefficientCompression: Boolean = _uiState.value.settings.skipInefficientCompression,
     ) {
+        if (isBusy()) return
         val targets = _uiState.value.selectedItems
         if (targets.isEmpty()) return
         if (compressionLevel in 0..9 && skipInefficientCompression != _uiState.value.settings.skipInefficientCompression) {
@@ -1615,18 +1644,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 runCatching {
                     val parsed = FilenameParser.applyToComicInfo(item.comicInfo, item.displayName, overwriteExisting)
-                    repo.saveComicInfo(
+                    val res = repo.saveComicInfo(
                         uri = item.uri,
                         comicInfo = parsed,
                         compressionLevel = compressionLevel,
                         skipInefficientCompression = skipInefficientCompression,
                     )
-                    updatedMap[item.uri] = repo.inspectUri(
-                        uri = item.uri,
-                        knownName = item.displayName,
-                        parentDocId = item.parentDocId,
-                        relativeFolder = item.relativeFolder,
-                    )
+                    updatedMap[item.uri] = buildUpdatedItemFromWrite(item, res)
                     successCount++
                 }.onFailure { err ->
                     failures += BatchFailureItem(item.displayName, formatErrorReason(err))
@@ -1684,7 +1708,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         smartCleanup: Boolean,
         useTitleForOneshot: Boolean,
     ) {
-        if (targets.isEmpty()) return
+        if (isBusy() || targets.isEmpty()) return
         val updatedSettings = _uiState.value.settings.copy(
             renameTemplate = template,
             issuePadding = issuePadding.coerceIn(0, 5),
@@ -1758,8 +1782,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
 
+                var renameFailed = false
                 val renamed = runCatching { repo.renameDocument(item.uri, targetName) }
                     .onFailure { err ->
+                        renameFailed = true
                         existingNamesLower.add(oldLower)
                         failures += BatchFailureItem(item.displayName, formatErrorReason(err))
                     }
@@ -1773,7 +1799,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     moveCachedCoverThumbnail(item.uri, newUri, item.coverEntryName)
                     renamedCount++
-                } else if (failures.lastOrNull()?.name != item.displayName) {
+                } else if (!renameFailed) {
                     existingNamesLower.add(oldLower)
                     failures += BatchFailureItem(item.displayName, str(R.string.batch_fail_reason_rename))
                 }
@@ -1818,10 +1844,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         fun formatBytes(bytes: Long): String {
             if (bytes < 1024) return "${bytes}B"
             val kb = bytes / 1024.0
-            if (kb < 1024) return String.format("%.1fKB", kb)
+            if (kb < 1024) return String.format(Locale.US, "%.1fKB", kb)
             val mb = kb / 1024.0
-            if (mb < 1024) return String.format("%.2fMB", mb)
-            return String.format("%.2fGB", mb / 1024.0)
+            if (mb < 1024) return String.format(Locale.US, "%.2fMB", mb)
+            return String.format(Locale.US, "%.2fGB", mb / 1024.0)
         }
     }
 }
