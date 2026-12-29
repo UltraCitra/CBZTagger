@@ -40,7 +40,13 @@ object ExternalFolderImporter {
     private val ILLEGAL_FILENAME_CHARS = Regex("""[\\/:*?"<>|]""")
 
     fun isSupportedImageFilename(name: String): Boolean {
-        val base = name.substringAfterLast('/')
+        val normalized = name.replace('\\', '/')
+        if (normalized.startsWith("__MACOSX/", ignoreCase = true) ||
+            normalized.contains("/__MACOSX/", ignoreCase = true)
+        ) {
+            return false
+        }
+        val base = normalized.substringAfterLast('/')
         if (base.isBlank() || base.startsWith(".")) return false
         val ext = base.substringAfterLast('.', "").lowercase(Locale.US)
         return ext in IMAGE_EXTENSIONS
@@ -90,8 +96,9 @@ object ExternalFolderImporter {
         )
 
         val filtered = items.mapNotNull { item ->
-            val (dirPrefix, baseName) = splitRelativePath(nameSelector(item))
-            if (isSupportedImageFilename(baseName)) {
+            val rawPath = nameSelector(item)
+            val (dirPrefix, baseName) = splitRelativePath(rawPath)
+            if (isSupportedImageFilename("$dirPrefix$baseName")) {
                 SourceEntry(item, dirPrefix, baseName, "$dirPrefix$baseName")
             } else {
                 null
@@ -100,16 +107,20 @@ object ExternalFolderImporter {
 
         if (sequentialRename) {
             val planned = mutableListOf<PlannedImageEntry<T>>()
-            val groups = filtered.groupBy { it.dirPrefix }
-                .entries
-                .sortedWith(compareBy(NaturalOrderComparator) { it.key })
+            val groups = filtered.groupBy { it.dirPrefix.lowercase(Locale.US) }
+                .values
+                .sortedWith(compareBy(NaturalOrderComparator) { it.first().dirPrefix })
 
-            for ((dirPrefix, groupItems) in groups) {
+            for (groupItems in groups) {
+                val canonicalDirPrefix = groupItems
+                    .map { it.dirPrefix }
+                    .minWithOrNull(NaturalOrderComparator)
+                    .orEmpty()
                 val sortedGroup = groupItems.sortedWith(compareBy(NaturalOrderComparator) { it.baseName })
                 val padWidth = maxOf(3, (sortedGroup.size - 1).coerceAtLeast(0).toString().length)
                 sortedGroup.forEachIndexed { index, entry ->
                     val extWithDot = extractExtWithDot(entry.baseName)
-                    val target = "$dirPrefix${String.format(Locale.US, "%0${padWidth}d%s", index, extWithDot)}"
+                    val target = "$canonicalDirPrefix${String.format(Locale.US, "%0${padWidth}d%s", index, extWithDot)}"
                     planned += PlannedImageEntry(entry.item, entry.relativePath, target)
                 }
             }

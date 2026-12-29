@@ -21,20 +21,23 @@ object ComicInfoXml {
     private const val XSI_NS = "http://www.w3.org/2001/XMLSchema-instance"
     private const val XSD_NS = "http://www.w3.org/2001/XMLSchema"
 
+    private fun createDocumentBuilderFactory(): DocumentBuilderFactory =
+        DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = false
+            try {
+                setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            } catch (_: Exception) {
+                // Some Android XML parsers do not support disallow-doctype-decl
+            }
+        }
+
     fun isValid(xmlBytes: ByteArray): Boolean = parse(xmlBytes) != null
 
     fun parse(xmlBytes: ByteArray): ComicInfo? {
         if (xmlBytes.isEmpty()) return null
         return try {
             val cleaned = stripUtf8Bom(xmlBytes)
-            val factory = DocumentBuilderFactory.newInstance().apply {
-                isNamespaceAware = false
-                try {
-                    setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-                } catch (_: Exception) {
-                    // Some Android XML parsers do not support disallow-doctype-decl
-                }
-            }
+            val factory = createDocumentBuilderFactory()
             val doc = factory.newDocumentBuilder().parse(ByteArrayInputStream(cleaned))
             val root = doc.documentElement ?: return null
             if (root.tagName != "ComicInfo") return null
@@ -132,9 +135,7 @@ object ComicInfoXml {
     }
 
     fun serialize(info: ComicInfo, existingXml: ByteArray? = null): ByteArray {
-        val factory = DocumentBuilderFactory.newInstance().apply {
-            isNamespaceAware = false
-        }
+        val factory = createDocumentBuilderFactory()
         val builder = factory.newDocumentBuilder()
         val doc: Document = if (existingXml != null && existingXml.isNotEmpty()) {
             try {
@@ -189,7 +190,14 @@ object ComicInfoXml {
         assign("Web", info.web)
         assign("Format", info.format)
         assign("Manga", info.manga)
-        assign("BlackAndWhite", if (info.blackAndWhite == true) "Yes" else null)
+        assign(
+            "BlackAndWhite",
+            when (info.blackAndWhite) {
+                true -> "Yes"
+                false -> "No"
+                null -> null
+            },
+        )
         assign("AgeRating", info.ageRating)
         assign("CommunityRating", info.communityRating)
         assign("ScanInformation", info.scanInformation)

@@ -102,5 +102,11 @@ class LibrarySeriesTreeTest {
         assertTrue(LibrarySeriesTree.isHalfVolumeNumber("0.2"))
         assertFalse(LibrarySeriesTree.isHalfVolumeNumber("2"))
         assertFalse(LibrarySeriesTree.isHalfVolumeNumber("2.0"))
+
+        // 10+ consecutive half volumes: "1.01" and "1.10" remain distinct from "1.1"
+        assertEquals("1.10", LibrarySeriesTree.canonicalNumberKey("1.10"))
+        assertEquals("1.01", LibrarySeriesTree.canonicalNumberKey("1.01"))
+        assertEquals("1.1", LibrarySeriesTree.canonicalNumberKey("1.1"))
+        assertEquals(1, LibrarySeriesTree.detectInitialStartNumber(listOf("20250101")))
     }
 }

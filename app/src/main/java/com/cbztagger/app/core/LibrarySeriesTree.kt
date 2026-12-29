@@ -96,13 +96,31 @@ object LibrarySeriesTree {
         return d % 1.0 != 0.0
     }
 
+    private val DECIMAL_PARTS_REGEX = Regex("""^(\d+)(?:\.(\d+))?$""")
+
     /**
      * Normalizes a `<Number>` string for duplicate detection (`"01"`, `"1"`, `"1.0"` → `"1"`).
+     * Preserves 2+ digit zero-padded fractional suffixes (e.g. `"1.01"` vs `"1.10"`) so
+     * 10+ consecutive side volumes stay distinct.
      * Returns `null` when blank.
      */
     fun canonicalNumberKey(number: String): String? {
         val trimmed = number.trim()
         if (trimmed.isEmpty()) return null
+        val match = DECIMAL_PARTS_REGEX.matchEntire(trimmed)
+        if (match != null) {
+            val intPart = match.groupValues[1].trimStart('0').ifEmpty { "0" }
+            val fracPart = match.groupValues[2]
+            if (fracPart.isEmpty() || fracPart.all { it == '0' }) {
+                return intPart
+            }
+            // Keep multi-digit fractional strings like "01", "10" verbatim so "1.10" != "1.1"
+            return if (fracPart.length >= 2) {
+                "$intPart.$fracPart"
+            } else {
+                "$intPart.${fracPart.trimEnd('0')}"
+            }
+        }
         val d = trimmed.toDoubleOrNull()
         return if (d != null) {
             if (d % 1.0 == 0.0) {
@@ -111,7 +129,7 @@ object LibrarySeriesTree {
                 d.toBigDecimal().stripTrailingZeros().toPlainString()
             }
         } else {
-            trimmed.lowercase()
+            trimmed.lowercase(java.util.Locale.US)
         }
     }
 
@@ -138,7 +156,7 @@ object LibrarySeriesTree {
         var minInt: Int? = null
         for (raw in numbers) {
             val d = raw.trim().toDoubleOrNull() ?: continue
-            if (d >= 1.0 && d % 1.0 == 0.0) {
+            if (d in 1.0..99999.0 && d % 1.0 == 0.0) {
                 val asInt = d.toInt()
                 if (minInt == null || asInt < minInt) {
                     minInt = asInt

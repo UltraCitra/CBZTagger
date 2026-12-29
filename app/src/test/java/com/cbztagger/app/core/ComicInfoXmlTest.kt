@@ -75,4 +75,14 @@ class ComicInfoXmlTest {
         val invalid = "<NotComicInfo><Series>Test</Series></NotComicInfo>".toByteArray()
         assertNull(ComicInfoXml.parse(invalid))
     }
+
+    @Test
+    fun preservesBlackAndWhiteFalse() {
+        val info = ComicInfo(series = "ColorBook", blackAndWhite = false)
+        val xml = ComicInfoXml.serialize(info)
+        val xmlStr = xml.toString(Charsets.UTF_8)
+        assertTrue(xmlStr.contains("<BlackAndWhite>No</BlackAndWhite>"))
+        val parsed = ComicInfoXml.parse(xml)
+        assertEquals(false, parsed?.blackAndWhite)
+    }
 }

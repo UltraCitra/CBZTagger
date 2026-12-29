@@ -14,6 +14,11 @@ data class ParsedFilename(
  * (e.g. "원피스 012권 (2020).cbz", "시리즈 제3권.cbz", "작품명 05화.cbz").
  */
 object FilenameParser {
+    private val EXTENSION_REGEX = Regex("""(?i)\.(cbz|zip)$""")
+    private val WHITESPACE_REGEX = Regex("""\s+""")
+    private val DASH_SPLIT_REGEX = Regex("""\s+-\s+""")
+    private val DECIMAL_NUMBER_REGEX = Regex("""^\d+(?:\.\d+)?$""")
+    private val BRACKET_CONTENT_REGEX = Regex("""\[([^\]]+)\]""")
     private val YEAR_REGEX = Regex("""[\(\[]((?:19|20)\d{2})[\)\]]""")
     private val PAREN_OR_BRACKET_REGEX = Regex("""\([^)]*\)|\[[^\]]*\]""")
     private val VOLUME_REGEX = Regex(
@@ -36,7 +41,7 @@ object FilenameParser {
         val base = filename
             .substringAfterLast('/')
             .substringAfterLast('\\')
-            .replace(Regex("(?i)\\.(cbz|zip)$"), "")
+            .replace(EXTENSION_REGEX, "")
             .replace('_', ' ')
             .trim()
 
@@ -47,14 +52,14 @@ object FilenameParser {
         val year = yearMatch?.groupValues?.get(1)?.toIntOrNull()
 
         // Remove parenthesized/bracketed metadata like (Digital), [Scan], (2024)
-        var working = base.replace(PAREN_OR_BRACKET_REGEX, " ").replace(Regex("\\s+"), " ").trim()
+        var working = base.replace(PAREN_OR_BRACKET_REGEX, " ").replace(WHITESPACE_REGEX, " ").trim()
 
         // 2. Extract volume (v02, Vol.3, Volume 1)
         var volume: Int? = null
         val volMatch = VOLUME_REGEX.find(working)
         if (volMatch != null) {
             volume = volMatch.groupValues[1].toIntOrNull()
-            working = working.removeRange(volMatch.range).replace(Regex("\\s+"), " ").trim()
+            working = working.removeRange(volMatch.range).replace(WHITESPACE_REGEX, " ").trim()
         }
 
         // 3. Extract issue/volume number + optional trailing title
@@ -76,10 +81,10 @@ object FilenameParser {
             title = after
         } else {
             // Check "Series - 005 - Title" pattern
-            val dashParts = working.split(Regex("\\s+-\\s+"))
+            val dashParts = working.split(DASH_SPLIT_REGEX)
             if (dashParts.size >= 2) {
                 val numCandidate = dashParts[1].trim().removePrefix("#").trimStart('0').ifEmpty { "0" }
-                if (Regex("^\\d+(?:\\.\\d+)?$").matches(numCandidate)) {
+                if (DECIMAL_NUMBER_REGEX.matches(numCandidate)) {
                     working = dashParts[0].trim()
                     number = numCandidate
                     if (dashParts.size >= 3) {
@@ -96,7 +101,17 @@ object FilenameParser {
             }
         }
 
-        val series = working.replace(Regex("\\s+"), " ").trim(' ', '-', '.', '_')
+        var series = working.replace(WHITESPACE_REGEX, " ").trim(' ', '-', '.', '_')
+        if (series.isEmpty()) {
+            // Fallback when the series name was placed inside brackets, e.g. "[Series Name] 01권.cbz"
+            series = BRACKET_CONTENT_REGEX.findAll(base)
+                .map { it.groupValues[1].trim() }
+                .firstOrNull { candidate ->
+                    candidate.isNotEmpty() &&
+                        !DECIMAL_NUMBER_REGEX.matches(candidate)
+                }
+                .orEmpty()
+        }
         return ParsedFilename(
             series = series,
             number = number,

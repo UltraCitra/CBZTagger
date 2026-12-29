@@ -63,18 +63,21 @@ object FileRenamer {
         return referenced.any { (_, value) -> value.isNotBlank() }
     }
 
+    private val TOKEN_PATTERN = Regex("""\{[a-zA-Z]+\}""")
+    private const val MAX_FILENAME_BYTES = 240
+
     fun uniqueTargetFilename(desiredCbzName: String, existingNamesLower: Set<String>): String {
         val normalized = if (desiredCbzName.endsWith(".cbz", ignoreCase = true)) {
             desiredCbzName
         } else {
             "$desiredCbzName.cbz"
         }
-        if (normalized.lowercase() !in existingNamesLower) return normalized
+        if (normalized.lowercase(java.util.Locale.US) !in existingNamesLower) return normalized
         val stem = normalized.dropLast(4)
         var counter = 1
         while (true) {
             val candidate = "${stem}_${counter}.cbz"
-            if (candidate.lowercase() !in existingNamesLower) return candidate
+            if (candidate.lowercase(java.util.Locale.US) !in existingNamesLower) return candidate
             counter++
         }
     }
@@ -115,9 +118,10 @@ object FileRenamer {
             "{count}" to (info.count?.toString().orEmpty()),
         )
 
-        var result = tpl
-        for ((token, value) in replacements) {
-            result = result.replace(token, value, ignoreCase = true)
+        // Single-pass token replacement so literal "{year}" etc. inside metadata values are never re-expanded
+        var result = TOKEN_PATTERN.replace(tpl) { match ->
+            val key = match.value.lowercase(java.util.Locale.US)
+            replacements[key] ?: match.value
         }
 
         if (smartCleanup) {
@@ -128,7 +132,31 @@ object FileRenamer {
         if (result.isEmpty()) {
             result = "untitled"
         }
-        return if (result.endsWith(".cbz", ignoreCase = true)) result else "$result.cbz"
+        val stem = if (result.endsWith(".cbz", ignoreCase = true)) result.dropLast(4) else result
+        val truncatedStem = truncateUtf8Bytes(stem, MAX_FILENAME_BYTES - 4).ifEmpty { "untitled" }
+        return "$truncatedStem.cbz"
+    }
+
+    private fun truncateUtf8Bytes(text: String, maxBytes: Int): String {
+        if (text.toByteArray(Charsets.UTF_8).size <= maxBytes) return text
+        val sb = StringBuilder(text.length)
+        var bytes = 0
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            val charCount = Character.charCount(cp)
+            val cpBytes = when {
+                cp <= 0x7F -> 1
+                cp <= 0x7FF -> 2
+                cp <= 0xFFFF -> 3
+                else -> 4
+            }
+            if (bytes + cpBytes > maxBytes) break
+            sb.appendCodePoint(cp)
+            bytes += cpBytes
+            i += charCount
+        }
+        return sb.toString().trim().trimEnd('.')
     }
 
     fun padIssueNumber(raw: String, padding: Int): String {

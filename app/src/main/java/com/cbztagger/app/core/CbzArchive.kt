@@ -4,9 +4,12 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.nio.charset.Charset
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Locale
 import java.util.zip.CRC32
 import java.util.zip.Deflater
@@ -34,6 +37,7 @@ data class CbzWriteResult(
     val beforeBytes: Long,
     val afterBytes: Long,
     val pageCount: Int,
+    val summary: CbzSummary? = null,
 )
 
 /**
@@ -327,13 +331,14 @@ object CbzArchive {
         entryRenames: Map<String, String> = emptyMap(),
         removeEntryNames: Set<String> = emptySet(),
         addEntries: Map<String, ByteArray> = emptyMap(),
+        addEntryFiles: Map<String, File> = emptyMap(),
         addEntriesCompressionLevel: Int = 0,
         skipInefficientCompression: Boolean = false,
         onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> },
     ): CbzWriteResult {
         val level = compressionLevel.coerceIn(-1, 9)
         val beforeBytes = file.length()
-        val removeLower = removeEntryNames.map { it.lowercase() }.toSet()
+        val removeLower = removeEntryNames.map { it.lowercase(Locale.US) }.toSet()
 
         var existingXml: ByteArray? = null
         var pageCount = 0
@@ -348,7 +353,7 @@ object CbzArchive {
                     rootXmlEntry = entry
                 } else if (isAnyComicInfo(entry.name)) {
                     nestedXmlEntries += entry
-                } else if (isImageEntry(entry.name) && entry.name.lowercase() !in removeLower) {
+                } else if (isImageEntry(entry.name) && entry.name.lowercase(Locale.US) !in removeLower) {
                     pageCount++
                 }
             }
@@ -359,7 +364,8 @@ object CbzArchive {
                 existingXml = zf.getInputStream(selectedXmlEntry).use { it.readBytes() }
             }
         }
-        pageCount += addEntries.keys.count { isImageEntry(it) }
+        val addedKeys = (addEntries.keys + addEntryFiles.keys).distinctBy { it.lowercase(Locale.US) }
+        pageCount += addedKeys.count { isImageEntry(it) }
 
         val finalInfo = comicInfo.copy(
             pageCount = pageCount,
@@ -371,6 +377,7 @@ object CbzArchive {
             sourceFile = file,
             compressionLevel = level,
             replaceEntries = addEntries + (ComicInfoXml.FILENAME to xmlBytes),
+            replaceEntryFiles = addEntryFiles,
             removeEntryNames = removeEntryNames,
             skipPredicate = ::isAnyComicInfo,
             entryRenames = entryRenames,
@@ -443,6 +450,7 @@ object CbzArchive {
         sourceFile: File,
         compressionLevel: Int,
         replaceEntries: Map<String, ByteArray>,
+        replaceEntryFiles: Map<String, File> = emptyMap(),
         removeEntryNames: Set<String>,
         skipPredicate: (String) -> Boolean = { false },
         entryRenames: Map<String, String> = emptyMap(),
@@ -452,12 +460,14 @@ object CbzArchive {
     ) {
         val parentDir = sourceFile.parentFile ?: File(".")
         val tempFile = File.createTempFile("comictag_", ".cbz.tmp", parentDir)
-        val removeLower = removeEntryNames.map { it.lowercase() }.toSet()
-        val replaceLower = replaceEntries.keys.map { it.lowercase() }.toSet()
+        val removeLower = removeEntryNames.map { it.lowercase(Locale.US) }.toSet()
+        val replaceLower = (replaceEntries.keys + replaceEntryFiles.keys)
+            .map { it.lowercase(Locale.US) }
+            .toSet()
         fun shouldSkipOriginal(entryName: String): Boolean {
-            if (entryName.lowercase() in removeLower || skipPredicate(entryName)) return true
+            if (entryName.lowercase(Locale.US) in removeLower || skipPredicate(entryName)) return true
             val targetName = entryRenames[entryName] ?: entryName
-            return targetName.lowercase() in replaceLower
+            return targetName.lowercase(Locale.US) in replaceLower
         }
 
         try {
@@ -468,7 +478,7 @@ object CbzArchive {
                 val rawOk = RawZipRewriter.rewriteKeepOriginal(
                     sourceFile = sourceFile,
                     targetTempFile = tempFile,
-                    skipNames = removeLower,
+                    skipNames = removeEntryNames,
                     replaceEntries = replaceEntries,
                     entryRenames = entryRenames,
                     skipPredicate = skipPredicate,
@@ -476,6 +486,7 @@ object CbzArchive {
                     addedEntryCompressionLevel = addEntriesCompressionLevel.coerceIn(0, 9),
                     skipInefficientCompression = skipInefficientCompression,
                     shouldStoreUncompressed = ::shouldStoreUncompressed,
+                    replaceEntryFiles = replaceEntryFiles,
                     onProgress = onProgress,
                 )
                 if (rawOk) {
@@ -509,7 +520,7 @@ object CbzArchive {
                     renamedFiles.map { it.first } + keptDirs + otherFiles
                 }
 
-                val totalSteps = orderedEntries.size + replaceEntries.size
+                val totalSteps = orderedEntries.size + replaceEntries.size + replaceEntryFiles.size
                 var processed = 0
 
                 ZipOutputStream(BufferedOutputStream(FileOutputStream(tempFile), 64 * 1024)).use { zout ->
@@ -665,6 +676,58 @@ object CbzArchive {
                         zout.closeEntry()
                         if (customLevel != null) zout.setLevel(baseDeflateLevel)
                     }
+                    // Write file-backed new entries via streaming (avoids loading all added images into RAM)
+                    for ((name, addFile) in replaceEntryFiles) {
+                        processed++
+                        onProgress(processed, totalSteps)
+                        val isXml = isComicInfoOrBackupEntry(name)
+                        val effectiveLevel = if (compressionLevel >= 0) {
+                            compressionLevel
+                        } else {
+                            addEntriesCompressionLevel.coerceIn(0, 9)
+                        }
+                        val entryMethod = resolveTargetMethod(
+                            entryName = name,
+                            compressionLevel = effectiveLevel,
+                            originalMethod = if (isXml) ZipEntry.DEFLATED else ZipEntry.STORED,
+                            skipInefficientCompression = skipInefficientCompression,
+                        )
+                        val customLevel = when {
+                            isXml -> Deflater.BEST_COMPRESSION
+                            entryMethod == ZipEntry.DEFLATED && effectiveLevel in 1..9 -> effectiveLevel
+                            else -> null
+                        }
+                        if (customLevel != null) zout.setLevel(customLevel)
+                        val outEntry = ZipEntry(name).apply {
+                            time = System.currentTimeMillis()
+                            method = entryMethod
+                            if (entryMethod == ZipEntry.STORED) {
+                                val crcCalc = CRC32()
+                                var totalLen = 0L
+                                BufferedInputStream(FileInputStream(addFile), 64 * 1024).use { input ->
+                                    while (true) {
+                                        val read = input.read(buffer)
+                                        if (read <= 0) break
+                                        crcCalc.update(buffer, 0, read)
+                                        totalLen += read
+                                    }
+                                }
+                                size = totalLen
+                                compressedSize = totalLen
+                                crc = crcCalc.value
+                            }
+                        }
+                        zout.putNextEntry(outEntry)
+                        BufferedInputStream(FileInputStream(addFile), 64 * 1024).use { input ->
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                zout.write(buffer, 0, read)
+                            }
+                        }
+                        zout.closeEntry()
+                        if (customLevel != null) zout.setLevel(baseDeflateLevel)
+                    }
                 }
             }
 
@@ -688,10 +751,23 @@ object CbzArchive {
     }
 
     private fun replaceAtomically(tempFile: File, targetFile: File) {
+        val srcPath = tempFile.toPath()
+        val dstPath = targetFile.toPath()
+        val movedAtomically = runCatching {
+            Files.move(srcPath, dstPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            true
+        }.getOrDefault(false)
+        if (movedAtomically) return
+
+        val movedReplacing = runCatching {
+            Files.move(srcPath, dstPath, StandardCopyOption.REPLACE_EXISTING)
+            true
+        }.getOrDefault(false)
+        if (movedReplacing) return
+
         if (tempFile.renameTo(targetFile)) return
-        // Fallback for Windows / filesystems where renameTo fails if destination exists
+        // Fallback for filesystems where rename/move fails if destination exists
         if (targetFile.exists() && !targetFile.delete()) {
-            // Stream overwrite as last resort
             tempFile.inputStream().use { input ->
                 targetFile.outputStream().use { output ->
                     input.copyTo(output)
@@ -718,27 +794,57 @@ object CbzArchive {
     }
 }
 
+/**
+ * Zero-allocation natural order comparator (case-insensitive, compares numeric runs by value).
+ */
 object NaturalOrderComparator : Comparator<String> {
-    private val TOKEN_REGEX = Regex("\\d+|\\D+")
-
     override fun compare(a: String, b: String): Int {
-        val tokensA = TOKEN_REGEX.findAll(a.lowercase()).map { it.value }.toList()
-        val tokensB = TOKEN_REGEX.findAll(b.lowercase()).map { it.value }.toList()
-        val limit = minOf(tokensA.size, tokensB.size)
+        var ia = 0
+        var ib = 0
+        val lenA = a.length
+        val lenB = b.length
 
-        for (i in 0 until limit) {
-            val ta = tokensA[i]
-            val tb = tokensB[i]
-            if (ta == tb) continue
-            val na = ta.toBigIntegerOrNull()
-            val nb = tb.toBigIntegerOrNull()
-            val cmp = if (na != null && nb != null) {
-                na.compareTo(nb)
+        while (ia < lenA && ib < lenB) {
+            val ca = a[ia]
+            val cb = b[ib]
+            val digitA = ca in '0'..'9'
+            val digitB = cb in '0'..'9'
+
+            if (digitA && digitB) {
+                var endA = ia
+                while (endA < lenA && a[endA] in '0'..'9') endA++
+                var endB = ib
+                while (endB < lenB && b[endB] in '0'..'9') endB++
+
+                // Skip leading zeros for numeric value comparison
+                var nzA = ia
+                while (nzA < endA && a[nzA] == '0') nzA++
+                var nzB = ib
+                while (nzB < endB && b[nzB] == '0') nzB++
+
+                val sigLenA = endA - nzA
+                val sigLenB = endB - nzB
+                if (sigLenA != sigLenB) {
+                    return sigLenA.compareTo(sigLenB)
+                }
+                for (k in 0 until sigLenA) {
+                    val da = a[nzA + k]
+                    val db = b[nzB + k]
+                    if (da != db) return da.compareTo(db)
+                }
+                ia = endA
+                ib = endB
+            } else if (!digitA && !digitB) {
+                val la = ca.lowercaseChar()
+                val lb = cb.lowercaseChar()
+                if (la != lb) return la.compareTo(lb)
+                ia++
+                ib++
             } else {
-                ta.compareTo(tb)
+                // Match previous String.compareTo behavior between digit and non-digit tokens
+                return ca.lowercaseChar().compareTo(cb.lowercaseChar())
             }
-            if (cmp != 0) return cmp
         }
-        return tokensA.size.compareTo(tokensB.size)
+        return (lenA - ia).compareTo(lenB - ib)
     }
 }

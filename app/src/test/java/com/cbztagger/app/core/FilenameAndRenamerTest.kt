@@ -1,6 +1,7 @@
 package com.cbztagger.app.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FilenameAndRenamerTest {
@@ -132,5 +133,27 @@ class FilenameAndRenamerTest {
         assertEquals("DC", merged.publisher)
         assertEquals("Action", merged.genre)
         assertEquals(2020, merged.year)
+    }
+
+    @Test
+    fun singlePassTokenReplacementDoesNotReExpandValues() {
+        val info = ComicInfo(series = "Literal {year} Series", number = "1", year = 2024)
+        val formatted = FileRenamer.formatFilename(info, "{series} #{issue} ({year})")
+        assertEquals("Literal {year} Series #001 (2024).cbz", formatted)
+    }
+
+    @Test
+    fun truncatesOverlongFilenamesWithin255Bytes() {
+        val longSeries = "가".repeat(120)
+        val formatted = FileRenamer.formatFilename(ComicInfo(series = longSeries, number = "1"), "{series} #{issue}")
+        assertTrue(formatted.endsWith(".cbz"))
+        assertTrue(formatted.toByteArray(Charsets.UTF_8).size <= 240)
+    }
+
+    @Test
+    fun parsesBracketOnlySeriesFallback() {
+        val parsed = FilenameParser.parse("[단독시리즈] 03권.cbz")
+        assertEquals("단독시리즈", parsed.series)
+        assertEquals("3", parsed.number)
     }
 }

@@ -77,14 +77,40 @@ data class ComicInfo(
         get() =
             series.isBlank() &&
                 number.isBlank() &&
+                count == null &&
                 title.isBlank() &&
-                publisher.isBlank() &&
+                volume == null &&
+                alternateSeries.isBlank() &&
+                alternateNumber.isBlank() &&
+                alternateCount == null &&
                 summary.isBlank() &&
+                notes.isBlank() &&
+                year == null &&
+                month == null &&
+                day == null &&
                 writer.isBlank() &&
                 penciller.isBlank() &&
+                inker.isBlank() &&
+                colorist.isBlank() &&
+                letterer.isBlank() &&
+                coverArtist.isBlank() &&
+                editor.isBlank() &&
+                publisher.isBlank() &&
+                imprint.isBlank() &&
                 genre.isBlank() &&
-                year == null &&
-                volume == null &&
+                web.isBlank() &&
+                languageIso.isBlank() &&
+                format.isBlank() &&
+                blackAndWhite == null &&
+                manga.isBlank() &&
+                characters.isBlank() &&
+                teams.isBlank() &&
+                locations.isBlank() &&
+                scanInformation.isBlank() &&
+                storyArc.isBlank() &&
+                seriesGroup.isBlank() &&
+                ageRating.isBlank() &&
+                communityRating == null &&
                 pages.isEmpty()
 
     /**
