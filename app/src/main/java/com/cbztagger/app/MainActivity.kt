@@ -463,9 +463,6 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                             viewModel.openExternalImportDialog()
                         }
                     },
-                    onStartIntegrityCheck = { mode ->
-                        viewModel.runLibraryIntegrityCheck(mode)
-                    },
                     onOpenSettings = { viewModel.navigateTo(ActiveScreen.SETTINGS) },
                     onOpenEditor = { viewModel.openEditor(it) },
                     onToggleSelect = { viewModel.toggleSelection(it) },
@@ -545,6 +542,7 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                 ActiveScreen.SETTINGS -> SettingsScreen(
                     settings = state.settings,
                     libraryFolderName = state.currentFolderName,
+                    libraryBookCount = state.items.size,
                     cacheStats = state.cacheStats,
                     onUpdateSettings = { viewModel.updateSettings(it) },
                     onClearCache = { viewModel.clearAllCaches() },
@@ -560,6 +558,9 @@ private fun ComicTagApp(viewModel: MainViewModel, activity: Activity) {
                         openImportDialogAfterPick = false
                         (activity as? MainActivity)?.isExternalPickerActive = true
                         externalFolderPicker.launch(null)
+                    },
+                    onStartIntegrityCheck = { mode ->
+                        viewModel.runLibraryIntegrityCheck(mode)
                     },
                     onBack = { viewModel.navigateTo(ActiveScreen.LIBRARY) },
                 )

@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandLess
@@ -69,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cbztagger.app.R
+import com.cbztagger.app.core.IntegrityCheckMode
 import com.cbztagger.app.data.AppLanguage
 import com.cbztagger.app.data.AppSettings
 import com.cbztagger.app.data.AppTheme
@@ -84,6 +86,7 @@ import com.cbztagger.app.ui.components.ZipCompressionSlider
 import com.cbztagger.app.ui.components.eInkCardBorder
 import com.cbztagger.app.ui.components.eInkPageSwipe
 import com.cbztagger.app.ui.components.eInkSurfaceColor
+import com.cbztagger.app.ui.dialogs.IntegrityCheckModeDialog
 import com.cbztagger.app.ui.theme.LocalEInkMode
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -91,12 +94,14 @@ import com.cbztagger.app.ui.theme.LocalEInkMode
 fun SettingsScreen(
     settings: AppSettings,
     libraryFolderName: String?,
+    libraryBookCount: Int,
     cacheStats: CacheStorageStats,
     onUpdateSettings: (AppSettings) -> Unit,
     onClearCache: () -> Unit,
     onChangeLanguage: (String) -> Unit,
     onPickLibraryFolder: () -> Unit,
     onPickExternalFolder: () -> Unit,
+    onStartIntegrityCheck: (IntegrityCheckMode) -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -114,6 +119,7 @@ fun SettingsScreen(
         }.getOrNull().orEmpty()
     }
     var showOpenSourceDialog by remember { mutableStateOf(false) }
+    var showIntegrityModeDialog by remember { mutableStateOf(false) }
     var externalImportExpanded by remember { mutableStateOf(false) }
     val isEInk = LocalEInkMode.current
     var eInkSettingsPage by rememberSaveable { mutableIntStateOf(0) }
@@ -258,6 +264,31 @@ fun SettingsScreen(
                         text = libraryFolderName
                             ?.takeIf { it.isNotBlank() }
                             ?: stringResource(R.string.settings_external_unset),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                OutlinedButton(
+                    onClick = { showIntegrityModeDialog = true },
+                    enabled = libraryBookCount > 0,
+                    border = if (isEInk) {
+                        BorderStroke(
+                            1.dp,
+                            if (libraryBookCount > 0) {
+                                MaterialTheme.colorScheme.outline
+                            } else {
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                            },
+                        )
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.FactCheck, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.integrity_title),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -880,6 +911,17 @@ fun SettingsScreen(
                 aboutCard()
             }
         }
+    }
+
+    if (showIntegrityModeDialog && libraryBookCount > 0) {
+        IntegrityCheckModeDialog(
+            totalBooks = libraryBookCount,
+            onDismiss = { showIntegrityModeDialog = false },
+            onSelectMode = { mode ->
+                showIntegrityModeDialog = false
+                onStartIntegrityCheck(mode)
+            },
+        )
     }
 
     if (showOpenSourceDialog) {
