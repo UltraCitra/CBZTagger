@@ -101,12 +101,18 @@ fun eInkPrimaryButtonColors(isEInk: Boolean): ButtonColors = if (isEInk) {
     ButtonDefaults.buttonColors(
         containerColor = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
-        disabledContainerColor = MaterialTheme.colorScheme.primary,
-        disabledContentColor = MaterialTheme.colorScheme.onPrimary,
+        disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
     )
 } else {
     ButtonDefaults.buttonColors()
 }
+
+private fun findDialogWindow(view: android.view.View): Window? =
+    generateSequence(view.parent) { it.parent }
+        .filterIsInstance<DialogWindowProvider>()
+        .firstOrNull()
+        ?.window
 
 /**
  * Dismiss/Cancel/Close button: renders as a bordered OutlinedButton in E-Ink mode
@@ -140,7 +146,7 @@ fun EInkDismissButton(
 @Composable
 fun DisableDialogWindowAnimationsIfEInk() {
     if (!LocalEInkMode.current) return
-    val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+    val dialogWindow = findDialogWindow(LocalView.current)
     SideEffect {
         dialogWindow?.setWindowAnimations(0)
         dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -371,7 +377,7 @@ fun EInkHardwarePageTurnHandler(
 ) {
     val currentPrev by rememberUpdatedState(onPrev)
     val currentNext by rememberUpdatedState(onNext)
-    val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+    val dialogWindow = findDialogWindow(LocalView.current)
 
     if (dialogWindow != null) {
         val context = LocalContext.current
@@ -595,6 +601,7 @@ fun EInkPagerBar(
                     onValueChange = { raw -> jumpInput = raw.filter { it.isDigit() } },
                     label = stringResource(R.string.eink_pager_jump_hint, safeTotal),
                     singleLine = true,
+                    isError = jumpInput.isNotEmpty() && validPage == null,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
                         imeAction = ImeAction.Go,

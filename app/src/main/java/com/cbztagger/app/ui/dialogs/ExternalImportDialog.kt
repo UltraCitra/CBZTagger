@@ -1,6 +1,8 @@
 package com.cbztagger.app.ui.dialogs
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -200,11 +202,25 @@ fun ExternalImportDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (checked) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                .then(
+                                    if (isEInk) {
+                                        Modifier
+                                            .background(MaterialTheme.colorScheme.surface)
+                                            .border(
+                                                BorderStroke(
+                                                    width = if (checked) 2.5.dp else 1.dp,
+                                                    color = MaterialTheme.colorScheme.outline,
+                                                ),
+                                                RoundedCornerShape(8.dp),
+                                            )
                                     } else {
-                                        Color.Transparent
+                                        Modifier.background(
+                                            if (checked) {
+                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                            } else {
+                                                Color.Transparent
+                                            },
+                                        )
                                     },
                                 )
                                 .clickable {

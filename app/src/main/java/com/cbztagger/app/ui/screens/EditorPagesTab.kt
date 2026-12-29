@@ -16,6 +16,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -533,11 +534,28 @@ internal fun PagesTab(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            if (batchMode && isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                        .then(
+                            if (isEInk) {
+                                Modifier
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .then(
+                                        if (batchMode && isSelected) {
+                                            Modifier.border(
+                                                BorderStroke(2.dp, MaterialTheme.colorScheme.outline),
+                                                RoundedCornerShape(6.dp),
+                                            )
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                             } else {
-                                MaterialTheme.colorScheme.surface
+                                Modifier.background(
+                                    if (batchMode && isSelected) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    },
+                                )
                             },
                         )
                         .combinedClickable(

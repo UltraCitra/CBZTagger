@@ -172,10 +172,10 @@ fun EditorScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var previewPageIndex by rememberSaveable(itemKey) { mutableStateOf<Int?>(null) }
-    var coverThumbnail by remember(editor.item.uri, editor.item.coverEntryName) {
+    var coverThumbnail by remember(editor.item.uri, editor.item.coverEntryName, editor.item.lastModified) {
         mutableStateOf(initialCoverThumbnail)
     }
-    LaunchedEffect(editor.item.uri, editor.item.coverEntryName) {
+    LaunchedEffect(editor.item.uri, editor.item.coverEntryName, editor.item.lastModified) {
         val coverEntry = editor.item.coverEntryName
         if (coverThumbnail == null && coverEntry != null) {
             coverThumbnail = onLoadCoverThumbnail(editor.item.uri, coverEntry)
@@ -511,7 +511,14 @@ fun EditorScreen(
                     onEnterPageReorderMode = {
                         reorderPageKeys = editor.effectivePageNames
                         reorderAddedPages = editor.pendingAddedPages
-                        nextAddedCounter = maxOf(nextAddedCounter, editor.pendingAddedPages.size)
+                        val maxExistingAddedIdx = editor.pendingAddedPages.keys
+                            .mapNotNull { key ->
+                                Regex("""^__added__(\d+)_""").find(key)?.groupValues?.get(1)?.toIntOrNull()
+                            }
+                            .maxOrNull()
+                            ?.plus(1)
+                            ?: 0
+                        nextAddedCounter = maxOf(nextAddedCounter, editor.pendingAddedPages.size, maxExistingAddedIdx)
                         isRemoveSelectMode = false
                         selectedRemoveKeys = emptySet()
                         eInkReorderPage = 0
@@ -627,6 +634,10 @@ fun EditorScreen(
             useTitleForOneshot = settings.useTitleForOneshotRename,
         )
         var newName by remember(suggested) { mutableStateOf(suggested) }
+        val trimmedRename = newName.trim()
+        val hasRenameStem = trimmedRename
+            .let { if (it.endsWith(".cbz", ignoreCase = true)) it.dropLast(4) else it }
+            .isNotBlank()
         AppAlertDialog(
             onDismissRequest = { showRenameDialog = false },
             title = { Text(stringResource(R.string.editor_rename_title)) },
@@ -646,9 +657,10 @@ fun EditorScreen(
                 Button(
                     onClick = {
                         showRenameDialog = false
-                        val finalName = if (newName.endsWith(".cbz", true)) newName else "$newName.cbz"
+                        val finalName = if (trimmedRename.endsWith(".cbz", true)) trimmedRename else "$trimmedRename.cbz"
                         onRenameFile(finalName)
                     },
+                    enabled = hasRenameStem,
                 ) { Text(stringResource(R.string.action_change)) }
             },
             dismissButton = {

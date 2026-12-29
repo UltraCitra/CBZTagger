@@ -182,7 +182,7 @@ fun SeriesScreen(
     onLoadThumbnail: suspend (Uri, String) -> Bitmap?,
     onOpenSeries: (String) -> Unit,
     onCloseSeries: () -> Unit,
-    onSaveSeriesEdits: (List<Pair<CbzDocumentItem, ComicInfo>>, String?) -> Unit,
+    onSaveSeriesEdits: (List<Pair<CbzDocumentItem, ComicInfo>>, String?, Uri?) -> Unit,
     onBatchRenameSeries: (List<CbzDocumentItem>, String, Int, Boolean, Boolean) -> Unit,
     onBatchCompressSeries: (List<CbzDocumentItem>, Int, Boolean) -> Unit,
     onShowMessage: (String) -> Unit,
@@ -290,7 +290,7 @@ fun SeriesScreen(
         }
     }
 
-    val savePendingEdits: (followRename: Boolean) -> Unit = { followRename ->
+    val savePendingEdits: (followRename: Boolean, openEditorUri: Uri?) -> Unit = { followRename, openEditorUri ->
         val series = selectedSeries
         if (series != null) {
             val edits = series.books.mapNotNull { orig ->
@@ -299,7 +299,7 @@ fun SeriesScreen(
             }
             val nextName = if (followRename) stagedUniformSeriesName else null
             pendingEdits = emptyMap()
-            onSaveSeriesEdits(edits, nextName)
+            onSaveSeriesEdits(edits, nextName, openEditorUri)
         }
     }
 
@@ -631,7 +631,7 @@ fun SeriesScreen(
                                     )
                                 }
                                 IconButton(
-                                    onClick = { savePendingEdits(true) },
+                                    onClick = { savePendingEdits(true, null) },
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Check,
@@ -1483,7 +1483,8 @@ fun SeriesScreen(
             onDismiss = { pendingLeaveTarget = null },
             onSave = {
                 pendingLeaveTarget = null
-                savePendingEdits(!isClosingSeries)
+                val openUri = (leaveTarget as? PendingLeaveTarget.OpenEditor)?.item?.uri
+                savePendingEdits(!isClosingSeries, openUri)
                 if (isClosingSeries) {
                     onCloseSeries()
                 }
@@ -1646,10 +1647,10 @@ private fun SeriesItemCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (coverBook != null) {
-                var thumbnail by remember(coverBook.uri, coverBook.coverEntryName) {
+                var thumbnail by remember(coverBook.uri, coverBook.coverEntryName, coverBook.lastModified) {
                     mutableStateOf(getCachedThumbnail(coverBook.uri, coverBook.coverEntryName))
                 }
-                LaunchedEffect(coverBook.uri, coverBook.coverEntryName) {
+                LaunchedEffect(coverBook.uri, coverBook.coverEntryName, coverBook.lastModified) {
                     val coverEntry = coverBook.coverEntryName
                     if (thumbnail == null && coverEntry != null) {
                         thumbnail = onLoadThumbnail(coverBook.uri, coverEntry)
@@ -1761,8 +1762,8 @@ private fun SeriesCommonMetadataDialog(
     val (initSeries, _) = remember(books) { commonTextValue(books.map { it.comicInfo.series }) }
     val resolvedInitSeries = initSeries.ifBlank { currentSeriesName }
     val (initCount, countMixed) = remember(books) { commonIntValue(books.map { it.comicInfo.count }) }
-    val (initWriter, _) = remember(books) { commonTextValue(books.map { it.comicInfo.writer }) }
-    val (initPenciller, _) = remember(books) { commonTextValue(books.map { it.comicInfo.penciller }) }
+    val (initWriter, writerMixed) = remember(books) { commonTextValue(books.map { it.comicInfo.writer }) }
+    val (initPenciller, pencillerMixed) = remember(books) { commonTextValue(books.map { it.comicInfo.penciller }) }
     val (initPublisher, publisherMixed) = remember(books) { commonTextValue(books.map { it.comicInfo.publisher }) }
     val (initGenre, genreMixed) = remember(books) { commonTextValue(books.map { it.comicInfo.genre }) }
     val (initLanguage, languageMixed) = remember(books) { commonTextValue(books.map { it.comicInfo.languageIso }) }
@@ -1922,6 +1923,8 @@ private fun SeriesCommonMetadataDialog(
                 writer = writer,
                 penciller = penciller,
                 resetKey = "series_common_$currentSeriesName",
+                pencillerPlaceholder = if (pencillerMixed || writerMixed) mixedPlaceholder else null,
+                writerPlaceholder = if (writerMixed) mixedPlaceholder else null,
                 onChange = { w, p ->
                     writer = w
                     penciller = p

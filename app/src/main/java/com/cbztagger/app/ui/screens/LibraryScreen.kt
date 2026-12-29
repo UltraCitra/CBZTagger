@@ -1172,10 +1172,10 @@ internal fun CbzItemCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showThumbnail) {
-                var thumbnail by remember(item.uri, item.coverEntryName) {
+                var thumbnail by remember(item.uri, item.coverEntryName, item.lastModified) {
                     mutableStateOf(getCachedThumbnail(item.uri, item.coverEntryName))
                 }
-                LaunchedEffect(item.uri, item.coverEntryName) {
+                LaunchedEffect(item.uri, item.coverEntryName, item.lastModified) {
                     val coverEntry = item.coverEntryName
                     if (thumbnail == null && coverEntry != null) {
                         thumbnail = onLoadThumbnail(item.uri, coverEntry)
@@ -1499,6 +1499,7 @@ internal fun BatchRenameDialog(
                     useTitleForOneshot = useTitleForOneshot,
                     onUseTitleForOneshotChange = { useTitleForOneshot = it },
                     useLocalizedPresetLabels = false,
+                    showPresets = !LocalEInkMode.current,
                 )
                 HorizontalDivider()
                 Row(

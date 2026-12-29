@@ -848,8 +848,8 @@ fun SettingsScreen(
                         0 -> libraryCard()
                         1 -> listsPreviewCard()
                         2 -> renameCard()
-                        3 -> themeLanguageCard()
-                        4 -> zipCard()
+                        3 -> zipCard()
+                        4 -> themeLanguageCard()
                         else -> aboutCard()
                     }
                 }
@@ -875,8 +875,8 @@ fun SettingsScreen(
                 libraryCard()
                 listsPreviewCard()
                 renameCard()
-                themeLanguageCard()
                 zipCard()
+                themeLanguageCard()
                 aboutCard()
             }
         }

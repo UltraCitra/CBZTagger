@@ -191,6 +191,8 @@ fun AuthorCreditInput(
     resetKey: Any? = Unit,
     onChange: (writer: String, penciller: String) -> Unit,
     modifier: Modifier = Modifier,
+    pencillerPlaceholder: String? = null,
+    writerPlaceholder: String? = null,
 ) {
     val initialSeparate = remember(resetKey) {
         writer.isNotBlank() && penciller.isNotBlank() && !writer.trim().equals(penciller.trim(), ignoreCase = true)
@@ -228,6 +230,7 @@ fun AuthorCreditInput(
             label = stringResource(
                 if (separateAuthors) R.string.author_penciller_label else R.string.author_combined_label,
             ),
+            placeholder = pencillerPlaceholder,
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -238,6 +241,7 @@ fun AuthorCreditInput(
                     value = writer,
                     onValueChange = { v -> onChange(v, penciller) },
                     label = stringResource(R.string.author_writer_label),
+                    placeholder = writerPlaceholder,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -251,6 +255,7 @@ fun AuthorCreditInput(
                     value = writer,
                     onValueChange = { v -> onChange(v, penciller) },
                     label = stringResource(R.string.author_writer_label),
+                    placeholder = writerPlaceholder,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
