@@ -44,6 +44,11 @@ data class CbzWriteResult(
  *      while automatically storing Deflate-inefficient image formats (webp, gif, avif, heic, heif, jxl, jp2, j2k) as ZIP_STORED.
  */
 object CbzArchive {
+    const val COMPRESSION_STORE = "STORE"
+    const val COMPRESSION_DEFLATE = "DEFLATE"
+    const val COMPRESSION_MIXED = "MIXED"
+    const val COMPRESSION_NONE = "NONE"
+
     private val IMAGE_EXTENSIONS = setOf(
         "jpg", "jpeg", "png", "gif", "webp", "bmp",
         "avif", "heic", "heif", "jxl", "jp2", "j2k",
@@ -193,10 +198,10 @@ object CbzArchive {
 
             pages.sortWith(NaturalOrderComparator)
             val compressionSummary = when {
-                storedCount > 0 && deflatedCount == 0 -> "Store (무압축)"
-                deflatedCount > 0 && storedCount == 0 -> "Deflate"
-                storedCount > 0 && deflatedCount > 0 -> "혼합 (Store/Deflate)"
-                else -> "없음"
+                storedCount > 0 && deflatedCount == 0 -> COMPRESSION_STORE
+                deflatedCount > 0 && storedCount == 0 -> COMPRESSION_DEFLATE
+                storedCount > 0 && deflatedCount > 0 -> COMPRESSION_MIXED
+                else -> COMPRESSION_NONE
             }
 
             val mergedPages = mergeDefaultPages(comicInfo.pages, pages.size)

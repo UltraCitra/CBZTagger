@@ -367,7 +367,7 @@ class CbzArchiveTest {
             assertEquals(ZipEntry.STORED, zf.getEntry("001.webp").method)
             assertEquals(ZipEntry.DEFLATED, zf.getEntry(ComicInfoXml.FILENAME).method)
         }
-        assertEquals("Store (무압축)", CbzArchive.inspect(file).compressionSummary)
+        assertEquals(CbzArchive.COMPRESSION_STORE, CbzArchive.inspect(file).compressionSummary)
     }
 
     @Test

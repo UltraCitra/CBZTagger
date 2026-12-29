@@ -1,17 +1,17 @@
 package com.cbztagger.app.core
 
-enum class PageType(val xmlValue: String, val labelKo: String) {
-    FRONT_COVER("FrontCover", "앞표지 (FrontCover)"),
-    INNER_COVER("InnerCover", "속표지 (InnerCover)"),
-    ROUNDUP("Roundup", "요약 (Roundup)"),
-    STORY("Story", "본문 (Story)"),
-    ADVERTISEMENT("Advertisement", "광고 (Advertisement)"),
-    EDITORIAL("Editorial", "편집 (Editorial)"),
-    LETTERS("Letters", "독자란 (Letters)"),
-    PREVIEW("Preview", "미리보기 (Preview)"),
-    BACK_COVER("BackCover", "뒷표지 (BackCover)"),
-    OTHER("Other", "기타 (Other)"),
-    DELETED("Deleted", "삭제됨 (Deleted)"),
+enum class PageType(val xmlValue: String) {
+    FRONT_COVER("FrontCover"),
+    INNER_COVER("InnerCover"),
+    ROUNDUP("Roundup"),
+    STORY("Story"),
+    ADVERTISEMENT("Advertisement"),
+    EDITORIAL("Editorial"),
+    LETTERS("Letters"),
+    PREVIEW("Preview"),
+    BACK_COVER("BackCover"),
+    OTHER("Other"),
+    DELETED("Deleted"),
     ;
 
     companion object {
@@ -139,7 +139,7 @@ data class ComicInfo(
      * Single inline library metadata line with unified style:
      * "{series} #{issue} | {penciller}" (or "{title} | {penciller} | {writer}" when different).
      */
-    fun formatLibraryMetaLine(emptyFallback: String = "메타데이터 없음"): String {
+    fun formatLibraryMetaLine(emptyFallback: String = ""): String {
         val primary = formatLibraryPrimaryMeta()
         val authors = formatAuthorsDisplay()
         return when {
@@ -159,7 +159,7 @@ data class ComicInfo(
      */
     fun formatLibraryCardLines(
         displayName: String,
-        emptyFallback: String = "메타데이터 없음",
+        emptyFallback: String = "",
     ): Pair<String, String> {
         val metaLine = formatLibraryMetaLine(emptyFallback)
         return if (hasLibraryHeadlineMeta()) {

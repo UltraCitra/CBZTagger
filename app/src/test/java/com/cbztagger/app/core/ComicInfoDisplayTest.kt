@@ -41,7 +41,8 @@ class ComicInfoDisplayTest {
             ComicInfo(title = "단편 제목", year = 2025, penciller = "홍길동").formatLibraryMetaLine(),
         )
         assertEquals("홍길동", ComicInfo(penciller = "홍길동").formatLibraryMetaLine())
-        assertEquals("메타데이터 없음", ComicInfo().formatLibraryMetaLine())
+        assertEquals("", ComicInfo().formatLibraryMetaLine())
+        assertEquals("No metadata", ComicInfo().formatLibraryMetaLine(emptyFallback = "No metadata"))
     }
 
     @Test

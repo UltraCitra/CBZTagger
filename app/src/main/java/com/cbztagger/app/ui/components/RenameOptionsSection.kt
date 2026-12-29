@@ -182,7 +182,7 @@ fun RenameOptionsSection(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                FileRenamer.PRESET_TEMPLATES.forEach { (preset, desc) ->
+                FileRenamer.PRESET_TEMPLATES.forEach { preset ->
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -196,7 +196,7 @@ fun RenameOptionsSection(
                             },
                     ) {
                         Text(
-                            text = if (useLocalizedPresetLabels) localizedRenamePresetLabel(preset, desc) else preset,
+                            text = if (useLocalizedPresetLabels) localizedRenamePresetLabel(preset) else preset,
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
                             softWrap = false,

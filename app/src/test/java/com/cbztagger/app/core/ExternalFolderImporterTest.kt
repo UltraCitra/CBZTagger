@@ -116,7 +116,7 @@ class ExternalFolderImporterTest {
             val summary = CbzArchive.inspect(cbzFile)
             assertFalse(summary.hasComicInfo)
             assertEquals(3, summary.pageNames.size)
-            assertEquals("Store (무압축)", summary.compressionSummary)
+            assertEquals(CbzArchive.COMPRESSION_STORE, summary.compressionSummary)
         } finally {
             tempDir.deleteRecursively()
         }

@@ -20,12 +20,12 @@ object FileRenamer {
     )
 
     val PRESET_TEMPLATES = listOf(
-        "{series} #{issue} ({year})" to "기본: Series #001 (2024).cbz",
-        "{series} {issue}권 ({year})" to "한국어 권: 시리즈 001권 (2024).cbz",
-        "{series} v{volume} #{issue} ({year})" to "볼륨 포함: Series v01 #001 (2024).cbz",
-        "{series} #{issue} - {title}" to "제목 포함: Series #001 - Title.cbz",
-        "[{penciller}] {series} #{issue} ({year})" to "작가 포함: [작가] Series #001 (2024).cbz",
-        "{series} {issue}" to "간단: Series 001.cbz",
+        "{series} #{issue} ({year})",
+        "{series} {issue}권 ({year})",
+        "{series} v{volume} #{issue} ({year})",
+        "{series} #{issue} - {title}",
+        "[{penciller}] {series} #{issue} ({year})",
+        "{series} {issue}",
     )
 
     // Android ICU-safe regexes (all brackets escaped, no variable-length lookbehinds)
